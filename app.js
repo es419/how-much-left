@@ -14,6 +14,21 @@ function load() {
   catch { return structuredClone(defaults); }
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+// Simulator items live under their own key and never touch real data
+// until the user explicitly converts one into a real expense.
+const SIM_KEY = 'how-much-left-sim-v1';
+let sims = loadSims();
+let editingSimId = null;
+function loadSims() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SIM_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+function saveSims() { localStorage.setItem(SIM_KEY, JSON.stringify(sims)); }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => '₪' + Math.round(n).toLocaleString('he-IL');
 const dateFmt = d => new Date(d).toLocaleDateString('he-IL', { day: 'numeric', month: 'short' });
 
@@ -32,16 +47,66 @@ function renderSettings() {
     `<label class="field"><span>${label}</span><input name="${k}" type="number" inputmode="decimal" value="${state.settings[k]}"></label>`
   ).join('') + '<button class="primary" type="submit">שמור הגדרות</button>';
 }
-function renderChart(points) {
-  const svg = document.getElementById('chart');
-  const vals = points.map(p => p.balance);
+function renderChart(points, svgId, overlayPoints, frameLimit) {
+  const svg = document.getElementById(svgId || 'chart');
+  const vals = points.map(p => p.balance)
+    .concat(overlayPoints ? overlayPoints.map(p => p.balance) : [])
+    .concat(frameLimit != null ? [frameLimit] : []);
   const min = Math.min(0, ...vals), max = Math.max(0, ...vals), range = Math.max(1, max - min);
   const x = i => 8 + i * (324 / (points.length - 1));
   const y = v => 128 - ((v - min) / range) * 116;
-  const line = points.map((p, i) => `${x(i)},${y(p.balance)}`).join(' ');
+  const line = pts => pts.map((p, i) => `${x(i)},${y(p.balance)}`).join(' ');
   svg.innerHTML = `
     <line x1="8" x2="332" y1="${y(0)}" y2="${y(0)}" stroke="var(--border)" stroke-width="1"/>
-    <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+    ${frameLimit != null ? `<line x1="8" x2="332" y1="${y(frameLimit)}" y2="${y(frameLimit)}" stroke="var(--error)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ''}
+    ${overlayPoints ? `<polyline points="${line(overlayPoints)}" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+    <polyline points="${line(points)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+}
+function renderSimulator() {
+  const result = HowMuchLeftCalc.simulate(state.settings, state.expenses, sims, new Date(), 45);
+  const { base, sim, delta } = result;
+  const deltaCell = v => v === 0 ? '<span class="muted">ללא שינוי</span>'
+    : `<b class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}</b>`;
+  const row = (label, before, after, d) =>
+    `<tr><td>${label}</td><td>${fmt(before)}</td><td><b>${fmt(after)}</b></td><td>${deltaCell(d)}</td></tr>`;
+  document.getElementById('simCompare').innerHTML =
+    '<tr><th></th><th>עכשיו</th><th>עם סימולציה</th><th>הפרש</th></tr>' +
+    row(`יתרה אחרי החיוב (${dateFmt(base.cardDate)})`, base.afterCardBalance, sim.afterCardBalance, delta.afterCard) +
+    row('מרווח מהמסגרת', base.headroom, sim.headroom, delta.headroom) +
+    row('בטוח להוציא היום', base.safeDaily, sim.safeDaily, delta.safeDaily) +
+    row('נקודה נמוכה בתחזית', base.minBalance, sim.minBalance, delta.minBalance);
+  const warning = document.getElementById('simWarning');
+  if (result.activeCount === 0) {
+    warning.hidden = true;
+  } else if (result.breachesFrame) {
+    warning.hidden = false;
+    warning.className = 'sim-warning danger';
+    warning.textContent = result.newBreach
+      ? `⚠️ שימו לב: עם הסימולציה הזאת התחזית חורגת מהמסגרת. הנקודה הנמוכה ${fmt(sim.minBalance)} ב־${dateFmt(sim.minDate)}, מתחת לגבול ${fmt(-state.settings.creditFrame)}.`
+      : `⚠️ התחזית חורגת מהמסגרת גם בלי הסימולציה, והסימולציה מעמיקה את החריגה ל־${fmt(sim.minBalance)} ב־${dateFmt(sim.minDate)}.`;
+  } else {
+    warning.hidden = false;
+    warning.className = 'sim-warning ok';
+    warning.textContent = `✓ נשארים בתוך המסגרת גם עם הסימולציה. מרווח מהמסגרת: ${fmt(sim.headroom)}.`;
+  }
+  renderChart(sim.points, 'simChart', base.points, -(+state.settings.creditFrame || 0));
+  document.getElementById('simNote').textContent = result.activeCount === 0
+    ? 'עדיין אין הוצאות פעילות בסימולציה — הוסף אחת למעלה ותראה מיד את ההשפעה על 45 הימים הקרובים.'
+    : `תחזית 45 ימים עם ${result.activeCount} הוצאות פעילות בסימולציה. הנתונים האמיתיים לא השתנו.`;
+  document.getElementById('simList').innerHTML = sims.map(item => `
+    <li class="sim-item${item.enabled === false ? ' off' : ''}">
+      <input class="sim-toggle" type="checkbox" data-sim-toggle="${esc(item.id)}" ${item.enabled === false ? '' : 'checked'} aria-label="הפעל או כבה סימולציה">
+      <span class="sim-main">
+        <span>${esc(item.title || 'הוצאה')} · <b>${fmt(item.amount)}</b></span>
+        <span class="sim-meta">${dateFmt(item.date)} · ${item.recurrence === 'monthly' ? 'חודשית חוזרת' : 'חד־פעמית'} · ${item.method === 'card' ? 'כרטיס אשראי' : 'מזומן / עו״ש'}${item.enabled === false ? ' · כבויה' : ''}</span>
+        <span class="sim-actions">
+          <button class="small-btn" data-sim-act="edit" data-sim-id="${esc(item.id)}">ערוך</button>
+          <button class="small-btn make-real" data-sim-act="real" data-sim-id="${esc(item.id)}">הפוך לאמיתית</button>
+          <button class="small-btn danger" data-sim-act="del" data-sim-id="${esc(item.id)}">מחק</button>
+        </span>
+      </span>
+    </li>`).join('') || '<li>עדיין אין הוצאות בסימולציה</li>';
+  document.getElementById('simClear').disabled = sims.length === 0;
 }
 function render() {
   document.documentElement.dataset.theme = state.theme;
@@ -60,8 +125,9 @@ function render() {
     `<li><span>${e.label} · ${dateFmt(e.date)}</span><b>${e.amount > 0 ? '+' : ''}${fmt(e.amount)}</b></li>`).join('') || '<li>אין אירועים</li>';
   document.getElementById('spentTotal').textContent = fmt(r.spent);
   document.getElementById('expenseList').innerHTML = state.expenses.slice().reverse().map(e =>
-    `<li><span>${e.title} · ${e.category} · ${dateFmt(e.date)}</span><span><b>${fmt(e.amount)}</b> <button class="del" data-del="${e.id}" aria-label="מחק">×</button></span></li>`
+    `<li><span>${esc(e.title)} · ${esc(e.category)} · ${dateFmt(e.date)}</span><span><b>${fmt(e.amount)}</b> <button class="del" data-del="${e.id}" aria-label="מחק">×</button></span></li>`
   ).join('') || '<li>עדיין אין הוצאות</li>';
+  renderSimulator();
   document.getElementById('goalPercent').textContent = g.percent + '%';
   document.getElementById('goalBar').style.width = g.percent + '%';
   document.getElementById('goalNote').textContent = g.remaining === 0
@@ -110,5 +176,79 @@ document.getElementById('importFile').addEventListener('change', async e => {
   state = { ...structuredClone(defaults), ...JSON.parse(await file.text()) };
   save(); render();
 });
+const simDateInput = document.getElementById('simDate');
+function resetSimForm() {
+  editingSimId = null;
+  document.getElementById('simForm').reset();
+  simDateInput.value = new Date().toISOString().slice(0, 10);
+  document.getElementById('simSubmit').textContent = 'הוסף לסימולציה';
+  document.getElementById('simCancelEdit').hidden = true;
+}
+document.getElementById('simForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const item = {
+    id: editingSimId || 'sim-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    title: document.getElementById('simTitle').value.trim() || 'הוצאה',
+    amount: +document.getElementById('simAmount').value || 0,
+    date: simDateInput.value || new Date().toISOString().slice(0, 10),
+    recurrence: document.getElementById('simRecurrence').value,
+    method: document.getElementById('simMethod').value,
+    enabled: true
+  };
+  if (item.amount <= 0) return;
+  if (editingSimId) {
+    const existing = sims.find(x => x.id === editingSimId);
+    item.enabled = existing ? existing.enabled !== false : true;
+    sims = sims.map(x => x.id === editingSimId ? item : x);
+  } else {
+    sims.push(item);
+  }
+  saveSims(); resetSimForm(); render();
+});
+document.getElementById('simCancelEdit').addEventListener('click', resetSimForm);
+document.getElementById('simList').addEventListener('change', e => {
+  const id = e.target.dataset.simToggle;
+  if (!id) return;
+  sims = sims.map(x => x.id === id ? { ...x, enabled: e.target.checked } : x);
+  saveSims(); render();
+});
+document.getElementById('simList').addEventListener('click', e => {
+  const act = e.target.dataset.simAct, id = e.target.dataset.simId;
+  if (!act || !id) return;
+  const item = sims.find(x => x.id === id);
+  if (!item) return;
+  if (act === 'del') {
+    sims = sims.filter(x => x.id !== id);
+    if (editingSimId === id) resetSimForm();
+    saveSims(); render();
+  } else if (act === 'edit') {
+    editingSimId = id;
+    document.getElementById('simTitle').value = item.title || '';
+    document.getElementById('simAmount').value = item.amount;
+    simDateInput.value = String(item.date || '').slice(0, 10);
+    document.getElementById('simRecurrence').value = item.recurrence || 'once';
+    document.getElementById('simMethod').value = item.method || 'card';
+    document.getElementById('simSubmit').textContent = 'שמור שינוי';
+    document.getElementById('simCancelEdit').hidden = false;
+    document.getElementById('simTitle').focus();
+  } else if (act === 'real') {
+    const monthlyNote = item.recurrence === 'monthly'
+      ? ' זו הוצאה חודשית חוזרת — תירשם הוצאה אמיתית אחת של הסכום הזה.'
+      : '';
+    if (!confirm(`להפוך את ״${item.title}״ (${fmt(item.amount)}) להוצאה אמיתית? היא תירשם בהוצאות ותוסר מהסימולטור.${monthlyNote}`)) return;
+    state.expenses.push({
+      id: Date.now(), amount: +item.amount || 0, title: item.title || 'הוצאה',
+      category: 'אחר', date: new Date().toISOString()
+    });
+    sims = sims.filter(x => x.id !== id);
+    if (editingSimId === id) resetSimForm();
+    save(); saveSims(); render();
+  }
+});
+document.getElementById('simClear').addEventListener('click', () => {
+  if (!sims.length || !confirm('לנקות את כל ההוצאות מהסימולטור? הנתונים האמיתיים לא יושפעו.')) return;
+  sims = []; resetSimForm(); saveSims(); render();
+});
+resetSimForm();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
