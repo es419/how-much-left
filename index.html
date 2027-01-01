@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="כמה נשאר">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <main class="app">
@@ -58,6 +58,23 @@
         <button class="primary" type="submit">הוסף הוצאה</button>
       </form>
       <p class="muted">נרשם החודש: <b id="spentTotal">₪0</b></p>
+    </article>
+    <article class="card">
+      <h2>ייבוא מ־Cashew</h2>
+      <p class="muted">ב־Cashew: עוד ← הגדרות ← ייבוא וייצוא ← ייצוא CSV. כאן בוחרים את הקובץ, רואים תצוגה מקדימה, ורק אז מייבאים. כפילויות מדולגות.</p>
+      <label class="field"><span>ברירת מחדל כשלא ברור מהחשבון</span>
+        <select id="cashewDefaultMethod">
+          <option value="card">כרטיס אשראי</option>
+          <option value="cash">מזומן / עו״ש</option>
+        </select>
+      </label>
+      <label class="ghost file-label">בחר קובץ CSV מ־Cashew<input id="cashewFile" type="file" accept=".csv,text/csv" hidden></label>
+      <div id="cashewPreview" hidden></div>
+      <div class="row" id="cashewActions" hidden>
+        <button id="cashewConfirm" class="primary" type="button">ייבא</button>
+        <button id="cashewCancel" class="ghost" type="button">בטל</button>
+      </div>
+      <p class="muted" id="cashewStatus"></p>
     </article>
     <article class="card"><h2>היסטוריה</h2><ul id="expenseList" class="list"></ul></article>
   </section>
@@ -132,6 +149,10 @@
     <article class="card">
       <h2>הגדרות</h2>
       <form id="settingsForm"></form>
+      <label class="field field-badge"><span>Badge על אייקון מסך הבית</span>
+        <input id="badgeToggle" type="checkbox">
+      </label>
+      <p class="muted">המספר על האייקון מראה כמה ימים נשארו עד החיוב ב־10 לחודש. אם המרווח מהמסגרת יורד מתחת למרווח הביטחון, יופיע 1 כאזהרה. עובד כשהאפליקציה מותקנת במסך הבית ותומכת ב־Badging API; מתעדכן בפתיחת האפליקציה.</p>
       <p class="muted">היתרה היא לפני הוצאות שנרשמו באפליקציה. הנתונים נשמרים רק במכשיר הזה.</p>
       <div class="row">
         <button id="exportBtn" class="ghost" type="button">ייצוא גיבוי</button>
@@ -149,7 +170,8 @@
     <button data-view="settings"><span>⚙</span>הגדרות</button>
   </nav>
 </main>
-<script src="calc.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="calc.js?v=8"></script>
+<script src="cashew.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
