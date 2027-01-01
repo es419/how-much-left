@@ -1,1 +1,24 @@
-{"background_color":"#F6F4F0","dir":"rtl","display":"standalone","icons":[],"lang":"he","name":"כמה נשאר לי באמת","short_name":"כמה נשאר","start_url":".","theme_color":"#F6F4F0"}
+{
+  "name": "כמה נשאר לי באמת",
+  "short_name": "כמה נשאר",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F6F4F0",
+  "theme_color": "#F6F4F0",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

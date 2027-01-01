@@ -38,3 +38,15 @@ node --test
 - `app.js` — ממשק ומצב
 - `styles.css` — עיצוב, פלטה חמה וגלולת ניווט מזכוכית
 - `sw.js`, `manifest.json` — PWA
+- `icon.svg` — אייקון האפליקציה: מטבע קרם על רקע ברונזה מלא, קשת מד־יתרה וסימן ₪.
+  מחובר כ־favicon, ב־manifest (`any` + `maskable`) ובכותרת
+
+## אייקון מסך הבית באייפון
+
+ה־SVG מחובר גם כ־`apple-touch-icon`, אבל iOS דורש PNG בגודל 180×180 לאייקון
+מסך בית מלא — בלי PNG, Safari עלול להשתמש בצילום מסך של העמוד. קבצי PNG
+מוכנים מאותו עיצוב (180/192/512/maskable) לא ניתנים לדחיפה דרך מחבר GitHub
+(טקסט UTF-8 בלבד); צריך להעלות אותם ידנית לשורש הריפו
+(**Add file → Upload files**), להחליף את שורת ה־apple-touch-icon ב־`index.html`
+ל־`apple-touch-icon.png`, להוסיף את ה־PNG ל־`icons` ב־manifest ול־`ASSETS`
+ב־`sw.js`, ואז למחוק את הקיצור הישן ממסך הבית ולהוסיף מחדש מ־Safari.

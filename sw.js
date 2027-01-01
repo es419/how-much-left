@@ -1,5 +1,5 @@
-const CACHE = 'how-much-left-v1';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'calc.js', 'manifest.json'];
+const CACHE = 'how-much-left-v2';
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'calc.js', 'manifest.json', 'icon.svg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
