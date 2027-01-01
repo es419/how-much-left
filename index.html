@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="כמה נשאר">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <main class="app">
@@ -32,21 +32,6 @@
         <div><span>מרווח מהמסגרת אחרי החיוב</span><b id="headroom">₪0</b></div>
         <div><span>ימים לחיוב</span><b id="daysToCard">0</b></div>
       </div>
-    </article>
-    <article class="card quick-card" id="quickCard">
-      <h2>קניתי</h2>
-      <form id="quickForm">
-        <div class="quick-row">
-          <input id="quickAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="סכום ₪" required aria-label="סכום">
-          <input id="quickTitle" type="text" placeholder="מה קנית? (לא חובה)" aria-label="מה קנית">
-        </div>
-        <div class="segmented" role="group" aria-label="אמצעי תשלום">
-          <button type="button" data-quick-method="card" class="active">כרטיס</button>
-          <button type="button" data-quick-method="cash">מזומן / עו״ש</button>
-        </div>
-        <button class="primary" type="submit">קניתי ✓</button>
-      </form>
-      <p class="quick-status" id="quickStatus" aria-live="polite"></p>
     </article>
     <article class="card reminder-card" id="reminderCard" hidden>
       <h2 id="reminderTitle"></h2>
@@ -204,8 +189,8 @@
     <button data-view="settings"><span>⚙</span>הגדרות</button>
   </nav>
 </main>
-<script src="calc.js?v=10"></script>
-<script src="cashew.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="calc.js?v=11"></script>
+<script src="cashew.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
