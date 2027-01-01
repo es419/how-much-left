@@ -131,7 +131,8 @@
   function forecast(s, expenses, today, horizonDays, simItems) {
     const from = startOfDay(today || new Date());
     const days = horizonDays || 35;
-    const spent = (expenses || []).reduce((sum, e) => sum + (+e.amount || 0), 0);
+    const spent = (expenses || []).filter(e => e.method !== 'card').reduce((sum, e) => sum + (+e.amount || 0), 0);
+    const cardSpent = (expenses || []).filter(e => e.method === 'card').reduce((sum, e) => sum + (+e.amount || 0), 0);
     let balance = (+s.balance || 0) - spent;
     const events = eventsFor(s, from, days);
     const simEvents = simulationEvents(s, simItems, from, days);
@@ -155,7 +156,7 @@
     const safeTotal = Math.max(0, headroom - safetyBuffer);
     const daysToCard = Math.max(1, Math.round((cardDate - from) / DAY) + 1);
     return {
-      spent, points, events, simEvents, minBalance: minPoint.balance, minDate: minPoint.date,
+      spent, cardSpent, points, events, simEvents, minBalance: minPoint.balance, minDate: minPoint.date,
       afterCardBalance: afterCard.balance, cardDate: cardDate.toISOString(),
       headroom, minHeadroom: headroom, afterCardHeadroom, safeTotal, safeDaily: Math.floor(safeTotal / daysToCard),
       safeWeekly: Math.floor(safeTotal / Math.max(1, Math.ceil(daysToCard / 7))),
@@ -225,5 +226,50 @@
       monthsAfter
     };
   }
-  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, cardCycles, forecast, simulate, verdict, goalImpact, goalProgress };
+
+  // Last 7 days (including today) vs the safe daily budget. Card and cash
+  // both count as spending here, even though card only hits the balance
+  // on the charge day.
+  function weeklySummary(s, expenses, today) {
+    const end = startOfDay(today || new Date());
+    const start = addDays(end, -6);
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(start, i);
+      const daySpent = (expenses || [])
+        .filter(e => { const d = startOfDay(e.date); return !isNaN(d) && d.getTime() === date.getTime(); })
+        .reduce((sum, e) => sum + (+e.amount || 0), 0);
+      days.push({ date: date.toISOString(), spent: Math.round(daySpent * 100) / 100 });
+    }
+    const spent = Math.round(days.reduce((a, d) => a + d.spent, 0) * 100) / 100;
+    const fc = forecast(s, expenses, end, 35);
+    const dailyBudget = fc.safeDaily;
+    const weeklyBudget = dailyBudget * 7;
+    return {
+      start: start.toISOString(), end: end.toISOString(), days, spent,
+      dailyBudget, weeklyBudget,
+      avgDaily: Math.round(spent / 7 * 100) / 100,
+      remaining: weeklyBudget - spent,
+      overBudget: spent > weeklyBudget,
+      percent: weeklyBudget > 0 ? Math.round(spent / weeklyBudget * 100) : null
+    };
+  }
+  // Local reminder for salary day / day before charge / charge day.
+  // No server, so this only fires when the app is opened.
+  function reminderFor(s, fc, today) {
+    const now = startOfDay(today || new Date());
+    const dom = now.getDate();
+    const salaryDay = +s.salaryDay || 9, cardDay = +s.cardDay || 10;
+    const headroom = fc ? fc.afterCardHeadroom : null;
+    if (dom === cardDay) return { type: 'charge-today', title: 'היום יורד חיוב הכרטיס',
+      body: `חיוב של ${Math.round(+s.cardCharge || 0)} ₪ יורד היום. המרווח מהמסגרת אחריו: ${headroom == null ? '—' : Math.round(headroom) + ' ₪'}.`, headroom };
+    const tomorrow = addDays(now, 1);
+    if (tomorrow.getDate() === cardDay) return { type: 'charge-tomorrow',
+      title: dom === salaryDay ? 'השכר נכנס היום, מחר יורד החיוב' : 'מחר יורד חיוב הכרטיס',
+      body: `${dom === salaryDay ? `שכר של ${Math.round(+s.salary || 0)} ₪ אמור להיכנס היום. ` : ''}מחר יורד חיוב של ${Math.round(+s.cardCharge || 0)} ₪. המרווח מהמסגרת אחריו: ${headroom == null ? '—' : Math.round(headroom) + ' ₪'}.`, headroom };
+    if (dom === salaryDay) return { type: 'salary-today', title: 'השכר נכנס היום',
+      body: `שכר של ${Math.round(+s.salary || 0)} ₪ אמור להיכנס היום. המרווח מהמסגרת אחרי החיוב: ${headroom == null ? '—' : Math.round(headroom) + ' ₪'}.`, headroom };
+    return null;
+  }
+  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, cardCycles, forecast, simulate, verdict, goalImpact, goalProgress, weeklySummary, reminderFor };
 });

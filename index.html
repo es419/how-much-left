@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="כמה נשאר">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <main class="app">
@@ -32,6 +32,19 @@
         <div><span>מרווח מהמסגרת אחרי החיוב</span><b id="headroom">₪0</b></div>
         <div><span>ימים לחיוב</span><b id="daysToCard">0</b></div>
       </div>
+    </article>
+    <article class="card reminder-card" id="reminderCard" hidden>
+      <h2 id="reminderTitle"></h2>
+      <p id="reminderBody"></p>
+      <div class="row">
+        <button class="ghost" id="reminderNotifyBtn" type="button">אפשר התראות במכשיר</button>
+        <button class="ghost" id="reminderDismiss" type="button">הבנתי</button>
+      </div>
+      <p class="muted">אין שרת, אז אין התראות push ברקע — התזכורת מופיעה כשפותחים את האפליקציה ביום השכר וביום שלפני החיוב וביום החיוב.</p>
+    </article>
+    <article class="card" id="weeklyCard">
+      <h2>סיכום שבועי</h2>
+      <div id="weeklySummary"></div>
     </article>
     <article class="card">
       <h2>תחזית 35 ימים</h2>
@@ -154,6 +167,10 @@
       <label class="field field-badge"><span>Badge על אייקון מסך הבית</span>
         <input id="badgeToggle" type="checkbox">
       </label>
+      <label class="field field-badge"><span>תזכורות שכר וחיוב (9 ו־10)</span>
+        <input id="reminderToggle" type="checkbox">
+      </label>
+      <p class="muted">כשפותחים את האפליקציה ביום השכר, ביום שלפני החיוב או ביום החיוב, מופיעה תזכורת עם המרווח מהמסגרת. אם תאשר התראות במכשיר, תישלח גם התראה מקומית. אין שרת, אז אין push ברקע כשהאפליקציה סגורה.</p>
       <p class="muted">המספר על האייקון מראה כמה ימים נשארו עד החיוב ב־10 לחודש. אם המרווח מהמסגרת יורד מתחת למרווח הביטחון, יופיע 1 כאזהרה. עובד כשהאפליקציה מותקנת במסך הבית ותומכת ב־Badging API; מתעדכן בפתיחת האפליקציה.</p>
       <p class="muted">היתרה היא לפני הוצאות שנרשמו באפליקציה. הנתונים נשמרים רק במכשיר הזה.</p>
       <div class="row">
@@ -172,8 +189,8 @@
     <button data-view="settings"><span>⚙</span>הגדרות</button>
   </nav>
 </main>
-<script src="calc.js?v=9"></script>
-<script src="cashew.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="calc.js?v=11"></script>
+<script src="cashew.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

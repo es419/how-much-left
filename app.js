@@ -4,7 +4,7 @@ const defaults = {
   settings: {
     balance: 1000, salary: 3200, salaryDay: 9, cardCharge: 1800, cardDay: 10,
     savingsOrder: 800, savingsDay: 10, fixedMonthly: 300, fixedDay: 1,
-    creditFrame: 3000, cardFrame: 4000, safetyBuffer: 300, badgeEnabled: 1, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
+    creditFrame: 3000, cardFrame: 4000, safetyBuffer: 300, badgeEnabled: 1, remindersEnabled: 1, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
   },
   expenses: [], theme: 'light'
 };
@@ -205,6 +205,50 @@ function renderSimulator() {
     </li>`).join('') || '<li>עדיין אין הוצאות בסימולציה</li>';
   document.getElementById('simClear').disabled = sims.length === 0;
 }
+function renderWeekly() {
+  const w = HowMuchLeftCalc.weeklySummary(state.settings, state.expenses, new Date());
+  const maxDay = Math.max(w.dailyBudget, ...w.days.map(d => d.spent), 1);
+  const bars = w.days.map(d => {
+    const label = new Date(d.date).toLocaleDateString('he-IL', { weekday: 'short' });
+    const h = Math.max(3, Math.round(d.spent / maxDay * 64));
+    return `<div class="week-day${d.spent > w.dailyBudget && w.dailyBudget > 0 ? ' over' : ''}"><span class="week-amt">${d.spent ? fmt(d.spent) : ''}</span><i style="height:${h}px"></i><span>${label}</span></div>`;
+  }).join('');
+  document.getElementById('weeklySummary').innerHTML = `
+    <div class="week-hero"><strong class="${w.overBudget ? 'neg' : ''}">${fmt(w.spent)}</strong>
+      <span>הוצאת ב־7 הימים האחרונים · תקציב שבועי בטוח ${fmt(w.weeklyBudget)} (${fmt(w.dailyBudget)} ליום)</span></div>
+    <div class="progress"><i style="width:${Math.min(100, w.percent || 0)}%" class="${w.overBudget ? 'over' : ''}"></i></div>
+    <p class="${w.overBudget ? 'neg' : 'muted'}">${w.weeklyBudget <= 0
+      ? 'התקציב היומי הבטוח הוא 0 כרגע — כל הוצאה השבוע מעמיסה על המסגרת.'
+      : w.overBudget
+        ? `חרגת ב־${fmt(-w.remaining)} מהתקציב השבועי הבטוח (${w.percent}%). ממוצע יומי ${fmt(w.avgDaily)}.`
+        : `נשארו ${fmt(w.remaining)} מהתקציב השבועי הבטוח (${w.percent ?? 0}% נוצל). ממוצע יומי ${fmt(w.avgDaily)}.`}</p>
+    <div class="week-bars">${bars}</div>`;
+}
+let reminderDismissedFor = null;
+function renderReminder(r) {
+  const card = document.getElementById('reminderCard');
+  const toggle = document.getElementById('reminderToggle');
+  if (toggle) toggle.checked = !!state.settings.remindersEnabled;
+  if (!state.settings.remindersEnabled) { card.hidden = true; return; }
+  const rem = HowMuchLeftCalc.reminderFor(state.settings, r, new Date());
+  const todayKey = new Date().toISOString().slice(0, 10);
+  if (!rem || reminderDismissedFor === todayKey + rem.type) { card.hidden = true; return; }
+  card.hidden = false;
+  document.getElementById('reminderTitle').textContent = '🔔 ' + rem.title;
+  document.getElementById('reminderBody').textContent = rem.body;
+  const btn = document.getElementById('reminderNotifyBtn');
+  btn.hidden = !('Notification' in window) || Notification.permission === 'granted';
+  btn.textContent = ('Notification' in window) && Notification.permission === 'denied'
+    ? 'ההתראות חסומות בהגדרות המכשיר' : 'אפשר התראות במכשיר';
+  btn.disabled = ('Notification' in window) && Notification.permission === 'denied';
+  try {
+    const key = 'how-much-left-reminded-' + todayKey + '-' + rem.type;
+    if ('Notification' in window && Notification.permission === 'granted' && !localStorage.getItem(key)) {
+      new Notification(rem.title, { body: rem.body, icon: 'icon-192.png' });
+      localStorage.setItem(key, '1');
+    }
+  } catch { /* notifications unavailable */ }
+}
 function render() {
   document.documentElement.dataset.theme = state.theme;
   const r = HowMuchLeftCalc.forecast(state.settings, state.expenses, new Date(), 35);
@@ -225,7 +269,7 @@ function render() {
     `<li><span>${e.label} · ${dateFmt(e.date)}</span><b>${e.amount > 0 ? '+' : ''}${fmt(e.amount)}</b></li>`).join('') || '<li>אין אירועים</li>';
   document.getElementById('spentTotal').textContent = fmt(r.spent);
   document.getElementById('expenseList').innerHTML = state.expenses.slice().reverse().map(e =>
-    `<li><span>${esc(e.title)} · ${esc(e.category)} · ${dateFmt(e.date)}</span><span><b>${fmt(e.amount)}</b> <button class="del" data-del="${e.id}" aria-label="מחק">×</button></span></li>`
+    `<li><span>${esc(e.title)} · ${esc(e.category)}${e.method === 'card' ? ' · כרטיס' : e.method === 'cash' ? ' · מזומן/עו״ש' : ''} · ${dateFmt(e.date)}</span><span><b>${fmt(e.amount)}</b> <button class="del" data-del="${e.id}" aria-label="מחק">×</button></span></li>`
   ).join('') || '<li>עדיין אין הוצאות</li>';
   renderSimulator();
   document.getElementById('goalPercent').textContent = g.percent + '%';
@@ -233,6 +277,8 @@ function render() {
   document.getElementById('goalNote').textContent = g.remaining === 0
     ? 'הגעת ליעד. אפשר להתחיל לחפש דירה.'
     : `נשארו ${fmt(g.remaining)} מתוך ${fmt(g.target)}.` + (g.months ? ` בקצב הנוכחי: כ־${g.months} חודשים.` : ' הגדר חיסכון חודשי כדי לראות זמן הגעה.');
+  renderWeekly();
+  renderReminder(r);
   renderSettings();
 }
 
@@ -255,6 +301,10 @@ document.getElementById('expenseForm').addEventListener('submit', e => {
 document.getElementById('expenseList').addEventListener('click', e => {
   const id = e.target.dataset.del;
   if (!id) return;
+  const removed = state.expenses.find(x => x.id === +id);
+  if (removed && removed.method === 'card') {
+    state.settings.cardCharge = Math.max(0, Math.round(((+state.settings.cardCharge || 0) - (+removed.amount || 0)) * 100) / 100);
+  }
   state.expenses = state.expenses.filter(x => x.id !== +id); save(); render();
 });
 document.getElementById('settingsForm').addEventListener('submit', e => {
@@ -359,9 +409,12 @@ document.getElementById('simList').addEventListener('click', e => {
         ? ` ההוצאה ב־${item.installments} תשלומים — תירשם הוצאה אמיתית אחת של הסכום המלא.`
         : '';
     if (!confirm(`להפוך את ״${item.title}״ (${fmt(item.amount)}) להוצאה אמיתית? היא תירשם בהוצאות ותוסר מהסימולטור.${monthlyNote}`)) return;
+    if (item.method === 'card') {
+      state.settings.cardCharge = Math.round(((+state.settings.cardCharge || 0) + (+item.amount || 0)) * 100) / 100;
+    }
     state.expenses.push({
       id: Date.now(), amount: +item.amount || 0, title: item.title || 'הוצאה',
-      category: 'אחר', date: new Date().toISOString()
+      category: 'אחר', method: item.method === 'card' ? 'card' : 'cash', date: new Date().toISOString()
     });
     sims = sims.filter(x => x.id !== id);
     if (editingSimId === id) resetSimForm();
@@ -432,6 +485,21 @@ document.getElementById('cashewConfirm').addEventListener('click', () => {
   document.getElementById('cashewActions').hidden = true;
   save(); render();
 });
+document.getElementById('reminderDismiss').addEventListener('click', () => {
+  const rem = HowMuchLeftCalc.reminderFor(state.settings, null, new Date());
+  reminderDismissedFor = new Date().toISOString().slice(0, 10) + (rem ? rem.type : '');
+  document.getElementById('reminderCard').hidden = true;
+});
+document.getElementById('reminderNotifyBtn').addEventListener('click', async () => {
+  if (!('Notification' in window)) return;
+  try { await Notification.requestPermission(); } catch { /* ignore */ }
+  render();
+});
+document.getElementById('reminderToggle').addEventListener('change', e => {
+  state.settings.remindersEnabled = e.target.checked ? 1 : 0;
+  save(); render();
+});
+
 document.getElementById('badgeToggle').addEventListener('change', e => {
   state.settings.badgeEnabled = e.target.checked ? 1 : 0;
   save(); render();
