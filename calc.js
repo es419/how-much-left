@@ -18,7 +18,7 @@
     const end = addDays(from, horizonDays);
     const defs = [
       { type: 'salary', label: 'שכר', amount: +s.salary || 0, day: s.salaryDay },
-      { type: 'card', label: 'חיוב כרטיס', amount: -(+s.cardCharge || 0), day: s.cardDay },
+      { type: 'card', label: 'חיוב כרטיס', amount: -(+s.cardCharge || 0), day: s.cardDay, once: true },
       { type: 'savings', label: 'הוראת חיסכון', amount: -(+s.savingsOrder || 0), day: s.savingsDay },
       { type: 'fixed', label: 'הוצאות קבועות', amount: -(+s.fixedMonthly || 0), day: s.fixedDay || 1 }
     ];
@@ -28,6 +28,7 @@
       let date = nextDayOfMonth(from, def.day);
       while (date <= end) {
         events.push({ ...def, date: date.toISOString() });
+        if (def.once) break; // upcoming card charge only; next cycle starts from zero
         date = nextDayOfMonth(addDays(date, 1), def.day);
       }
     }
@@ -41,9 +42,12 @@
     return target;
   }
   // Hypothetical "what if" expenses. Each item:
-  // { id, title, amount, date, recurrence: 'once'|'monthly', method: 'card'|'cash', enabled }
+  // { id, title, amount, date, recurrence: 'once'|'monthly', method: 'card'|'cash',
+  //   installments: 1..12 (card only), enabled }
   // Cash hits the checking balance on its date. Card hits the first card
-  // charge day strictly after the purchase date. Disabled items are ignored.
+  // charge day strictly after the purchase date; with installments the amount
+  // is split across that many consecutive monthly charges (last one takes
+  // the rounding remainder). Disabled items are ignored.
   function simulationEvents(s, simItems, from, horizonDays) {
     const start = startOfDay(from);
     const end = addDays(start, horizonDays || 35);
@@ -53,29 +57,76 @@
       if (!item || item.enabled === false || amount <= 0) continue;
       const first = item.date ? startOfDay(item.date) : start;
       if (isNaN(first)) continue;
-      const monthly = item.recurrence === 'monthly';
-      for (let k = 0; k < 60; k++) {
-        const occurrence = monthly ? addMonths(first, k) : first;
-        if (!monthly && k > 0) break;
-        if (occurrence > end) break;
+      const installments = item.method === 'card'
+        ? Math.min(12, Math.max(1, Math.round(+item.installments || 1))) : 1;
+      const monthly = item.recurrence === 'monthly' && installments === 1;
+      const perInstallment = Math.round(amount / installments * 100) / 100;
+      const series = installments > 1 ? installments : (monthly ? 60 : 1);
+      for (let k = 0; k < series; k++) {
+        const occurrence = (monthly || installments > 1) ? addMonths(first, k) : first;
+        if (occurrence > end && installments === 1) break;
         let effective = item.method === 'card'
           ? nextDayOfMonth(addDays(occurrence, 1), s.cardDay || 10)
           : occurrence;
         if (effective < start) {
-          if (monthly) continue; // past occurrences of a recurring item are gone
+          if (monthly || installments > 1) continue; // past charges are gone
           effective = start; // a past one-off is treated as owed now
         }
         if (effective > end) {
-          if (monthly) break;
+          if (monthly || installments > 1) break;
           continue;
         }
+        const part = installments > 1
+          ? (k === installments - 1 ? Math.round((amount - perInstallment * (installments - 1)) * 100) / 100 : perInstallment)
+          : amount;
         out.push({
           type: 'sim', simId: item.id, label: item.title || 'הוצאה',
-          amount: -amount, date: effective.toISOString()
+          amount: -part, date: effective.toISOString(),
+          ...(installments > 1 ? { installment: k + 1, installments } : {})
         });
       }
     }
     return out.sort((a, b) => new Date(a.date) - new Date(b.date));
+  }
+  // Card-frame utilization per billing cycle. The frame resets on the
+  // charge day: the current cycle is the upcoming charge (expected charge
+  // plus simulated card purchases landing on it); the next cycle starts
+  // from zero, so a purchase after the charge day loads the next cycle,
+  // not the current one. Installments appear in each cycle they hit.
+  function cardCycles(s, simItems, today) {
+    const from = startOfDay(today || new Date());
+    const cardDay = s.cardDay || 10;
+    const frame = +s.cardFrame || 0;
+    const firstCharge = nextDayOfMonth(from, cardDay);
+    const chargeDate = k => {
+      const base = new Date(firstCharge.getFullYear(), firstCharge.getMonth() + k, 1);
+      base.setDate(Math.min(cardDay, new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate()));
+      return base;
+    };
+    const simEvents = simulationEvents(s, simItems, from, 400);
+    const byCycle = new Map();
+    let lastCycle = 1; // always show current + next
+    for (const e of simEvents) {
+      const d = startOfDay(e.date);
+      let k = (d.getFullYear() - firstCharge.getFullYear()) * 12 + (d.getMonth() - firstCharge.getMonth());
+      if (chargeDate(k).getTime() !== d.getTime()) continue;
+      byCycle.set(k, (byCycle.get(k) || 0) - e.amount);
+      if (e.installment || k <= 1) lastCycle = Math.max(lastCycle, k);
+    }
+    const cycles = [];
+    for (let k = 0; k <= Math.min(lastCycle, 12); k++) {
+      const baseAmount = k === 0 ? (+s.cardCharge || 0) : 0; // reset after charge day
+      const simAmount = Math.round((byCycle.get(k) || 0) * 100) / 100;
+      const total = Math.round((baseAmount + simAmount) * 100) / 100;
+      cycles.push({
+        index: k, chargeDate: chargeDate(k).toISOString(),
+        base: baseAmount, simAmount, total, frame,
+        remaining: frame - total,
+        utilization: frame > 0 ? Math.round(total / frame * 100) : null,
+        overFrame: frame > 0 && total > frame
+      });
+    }
+    return cycles;
   }
   function forecast(s, expenses, today, horizonDays, simItems) {
     const from = startOfDay(today || new Date());
@@ -107,7 +158,8 @@
       afterCardBalance: afterCard.balance, cardDate: cardDate.toISOString(),
       headroom, safeTotal, safeDaily: Math.floor(safeTotal / daysToCard),
       safeWeekly: Math.floor(safeTotal / Math.max(1, Math.ceil(daysToCard / 7))),
-      daysToCard, withinFrame: minPoint.balance >= -frame
+      daysToCard, withinFrame: minPoint.balance >= -frame,
+      cardCycles: cardCycles(s, simItems, from)
     };
   }
   function goalProgress(s) {
@@ -133,8 +185,43 @@
         minBalance: sim.minBalance - base.minBalance
       },
       breachesFrame: !sim.withinFrame,
-      newBreach: base.withinFrame && !sim.withinFrame
+      newBreach: base.withinFrame && !sim.withinFrame,
+      verdict: verdict(s, sim, simItems),
+      goalImpact: goalImpact(s, simItems)
     };
   }
-  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, forecast, simulate, goalProgress };
+  // One-line verdict from the headroom left after the simulation:
+  // below the frame -> 'no'; inside the safety buffer -> 'tight'; else 'yes'.
+  function verdict(s, simForecast, simItems) {
+    const active = (simItems || []).some(i => i && i.enabled !== false && +i.amount > 0);
+    if (!active) return null;
+    const headroom = simForecast.headroom;
+    const buffer = Math.max(0, +s.safetyBuffer || 0);
+    if (headroom < 0) return { level: 'no', label: 'לא עכשיו', headroom };
+    if (headroom < buffer) return { level: 'tight', label: 'אפשר, אבל צפוף', headroom };
+    return { level: 'yes', label: 'אפשר', headroom };
+  }
+  // How much the active simulations push the apartment goal back, assuming
+  // every shekel spent is a shekel not saved. Monthly recurring items count
+  // a full year. Delay is exact (total / monthly saving) plus whole months.
+  function goalImpact(s, simItems) {
+    const monthly = +s.monthlySaving || 0;
+    let total = 0;
+    for (const item of simItems || []) {
+      if (!item || item.enabled === false || +item.amount <= 0) continue;
+      total += item.recurrence === 'monthly' && !(+item.installments > 1)
+        ? +item.amount * 12 : +item.amount;
+    }
+    const goal = goalProgress(s);
+    if (total <= 0) return { total: 0, delayMonths: 0, monthsBefore: goal.months, monthsAfter: goal.months };
+    if (monthly <= 0) return { total, delayMonths: null, monthsBefore: goal.months, monthsAfter: null };
+    const monthsAfter = Math.ceil((goal.remaining + total) / monthly);
+    return {
+      total,
+      delayMonths: Math.round(total / monthly * 10) / 10,
+      monthsBefore: goal.months,
+      monthsAfter
+    };
+  }
+  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, cardCycles, forecast, simulate, verdict, goalImpact, goalProgress };
 });

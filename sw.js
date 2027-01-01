@@ -1,4 +1,4 @@
-const CACHE = 'how-much-left-v4';
+const CACHE = 'how-much-left-v5';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'calc.js', 'manifest.json', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon-32.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

@@ -4,13 +4,17 @@ const defaults = {
   settings: {
     balance: 1000, salary: 3200, salaryDay: 9, cardCharge: 1800, cardDay: 10,
     savingsOrder: 800, savingsDay: 10, fixedMonthly: 300, fixedDay: 1,
-    creditFrame: 3000, safetyBuffer: 300, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
+    creditFrame: 3000, cardFrame: 4000, safetyBuffer: 300, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
   },
   expenses: [], theme: 'light'
 };
 let state = load();
 function load() {
-  try { return { ...structuredClone(defaults), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEY) || '{}');
+    return { ...structuredClone(defaults), ...parsed,
+      settings: { ...structuredClone(defaults.settings), ...(parsed.settings || {}) } };
+  }
   catch { return structuredClone(defaults); }
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -37,7 +41,7 @@ const fields = [
   ['cardCharge','חיוב כרטיס צפוי ₪'],['cardDay','יום חיוב'],
   ['savingsOrder','הוראת חיסכון ₪'],['savingsDay','יום חיסכון'],
   ['fixedMonthly','הוצאות קבועות חודשיות ₪'],['fixedDay','יום קבועות'],
-  ['creditFrame','מסגרת אשראי ₪'],['safetyBuffer','מרווח ביטחון ₪'],
+  ['creditFrame','מסגרת עו״ש (מינוס) ₪'],['cardFrame','מסגרת כרטיס ₪'],['safetyBuffer','מרווח ביטחון ₪'],
   ['goalTarget','יעד מעבר דירה ₪'],['goalSaved','נחסך עד כה ₪'],['monthlySaving','חיסכון חודשי ₪']
 ];
 
@@ -62,6 +66,25 @@ function renderChart(points, svgId, overlayPoints, frameLimit) {
     ${overlayPoints ? `<polyline points="${line(overlayPoints)}" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
     <polyline points="${line(points)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
 }
+function cyclesHtml(cycles, title) {
+  if (!cycles || !cycles.length) return '';
+  const rows = cycles.map(c => {
+    const label = c.index === 0 ? `מחזור נוכחי · חיוב ${dateFmt(c.chargeDate)}`
+      : c.index === 1 ? `מחזור הבא · חיוב ${dateFmt(c.chargeDate)} (מתחיל מאפס אחרי ה־${state.settings.cardDay || 10})`
+      : `חיוב ${dateFmt(c.chargeDate)}`;
+    const pct = c.utilization == null ? '' : ` · ${c.utilization}% מהמסגרת`;
+    const detail = c.frame > 0
+      ? `${fmt(c.total)} מתוך ${fmt(c.frame)}${pct} · ${c.overFrame ? `חריגה של ${fmt(-c.remaining)}` : `נשאר ${fmt(c.remaining)}`}`
+      : fmt(c.total);
+    const simNote = c.simAmount > 0 ? ` <span class="muted">(כולל ${fmt(c.simAmount)} מהסימולציה)</span>` : '';
+    const width = c.utilization == null ? 0 : Math.min(100, Math.max(0, c.utilization));
+    return `<div class="cycle${c.overFrame ? ' over' : ''}">
+      <div class="cycle-head"><span>${label}</span><b>${detail}</b></div>
+      <div class="cycle-bar"><i style="width:${width}%"></i></div>${simNote}
+    </div>`;
+  }).join('');
+  return `<div class="cycles"><h3>${title}</h3>${rows}</div>`;
+}
 function renderSimulator() {
   const result = HowMuchLeftCalc.simulate(state.settings, state.expenses, sims, new Date(), 45);
   const { base, sim, delta } = result;
@@ -75,6 +98,28 @@ function renderSimulator() {
     row('מרווח מהמסגרת', base.headroom, sim.headroom, delta.headroom) +
     row('בטוח להוציא היום', base.safeDaily, sim.safeDaily, delta.safeDaily) +
     row('נקודה נמוכה בתחזית', base.minBalance, sim.minBalance, delta.minBalance);
+  const verdictEl = document.getElementById('simVerdict');
+  if (result.verdict) {
+    verdictEl.hidden = false;
+    verdictEl.className = 'sim-verdict ' + result.verdict.level;
+    verdictEl.textContent = result.verdict.level === 'yes'
+      ? `✓ ${result.verdict.label} — נשאר מרווח של ${fmt(result.verdict.headroom)} מהמסגרת`
+      : result.verdict.level === 'tight'
+        ? `⚠️ ${result.verdict.label} — המרווח מהמסגרת יורד ל־${fmt(result.verdict.headroom)}, מתחת למרווח הביטחון`
+        : `✕ ${result.verdict.label} — חריגה של ${fmt(-result.verdict.headroom)} מהמסגרת`;
+  } else verdictEl.hidden = true;
+  const gi = result.goalImpact;
+  const goalEl = document.getElementById('simGoalImpact');
+  if (gi && gi.total > 0) {
+    goalEl.hidden = false;
+    goalEl.textContent = gi.delayMonths == null
+      ? `🏠 השפעה על יעד הדירה: ${fmt(gi.total)} פחות לחיסכון (הגדר חיסכון חודשי כדי לראות כמה חודשים זה דוחה).`
+      : gi.delayMonths < 0.1
+        ? '🏠 השפעה על יעד הדירה: זניחה, פחות מחודש דחייה.'
+        : `🏠 השפעה על יעד הדירה: דוחה את היעד בכ־${gi.delayMonths} חודשים` +
+          (gi.monthsBefore != null && gi.monthsAfter != null
+            ? ` (מ־${gi.monthsBefore} ל־${gi.monthsAfter} חודשים בקצב הנוכחי).` : '.');
+  } else goalEl.hidden = true;
   const warning = document.getElementById('simWarning');
   if (result.activeCount === 0) {
     warning.hidden = true;
@@ -90,6 +135,9 @@ function renderSimulator() {
     warning.textContent = `✓ נשארים בתוך המסגרת גם עם הסימולציה. מרווח מהמסגרת: ${fmt(sim.headroom)}.`;
   }
   renderChart(sim.points, 'simChart', base.points, -(+state.settings.creditFrame || 0));
+  document.getElementById('simCardCycles').innerHTML =
+    cyclesHtml(sim.cardCycles, 'ניצול מסגרת כרטיס לפי מחזור') +
+    `<p class="muted">המסגרת מתאפסת אחרי החיוב ב־${state.settings.cardDay || 10} לחודש: קנייה בכרטיס אחרי ה־${state.settings.cardDay || 10} נכנסת למחזור הבא ולא מעמיסה על הנוכחי. בתשלומים, כל תשלום מופיע במחזור שלו.</p>`;
   document.getElementById('simNote').textContent = result.activeCount === 0
     ? 'עדיין אין הוצאות פעילות בסימולציה — הוסף אחת למעלה ותראה מיד את ההשפעה על 45 הימים הקרובים.'
     : `תחזית 45 ימים עם ${result.activeCount} הוצאות פעילות בסימולציה. הנתונים האמיתיים לא השתנו.`;
@@ -98,9 +146,10 @@ function renderSimulator() {
       <input class="sim-toggle" type="checkbox" data-sim-toggle="${esc(item.id)}" ${item.enabled === false ? '' : 'checked'} aria-label="הפעל או כבה סימולציה">
       <span class="sim-main">
         <span>${esc(item.title || 'הוצאה')} · <b>${fmt(item.amount)}</b></span>
-        <span class="sim-meta">${dateFmt(item.date)} · ${item.recurrence === 'monthly' ? 'חודשית חוזרת' : 'חד־פעמית'} · ${item.method === 'card' ? 'כרטיס אשראי' : 'מזומן / עו״ש'}${item.enabled === false ? ' · כבויה' : ''}</span>
+        <span class="sim-meta">${dateFmt(item.date)} · ${item.recurrence === 'monthly' ? 'חודשית חוזרת' : 'חד־פעמית'} · ${item.method === 'card' ? 'כרטיס אשראי' : 'מזומן / עו״ש'}${item.method === 'card' && +item.installments > 1 ? ` · ב־${item.installments} תשלומים של ${fmt(item.amount / item.installments)}` : ''}${item.enabled === false ? ' · כבויה' : ''}</span>
         <span class="sim-actions">
           <button class="small-btn" data-sim-act="edit" data-sim-id="${esc(item.id)}">ערוך</button>
+          <button class="small-btn" data-sim-act="postpone" data-sim-id="${esc(item.id)}">דחה בחודש ⏭</button>
           <button class="small-btn make-real" data-sim-act="real" data-sim-id="${esc(item.id)}">הפוך לאמיתית</button>
           <button class="small-btn danger" data-sim-act="del" data-sim-id="${esc(item.id)}">מחק</button>
         </span>
@@ -120,6 +169,8 @@ function render() {
   document.getElementById('headroom').textContent = fmt(r.headroom);
   document.getElementById('daysToCard').textContent = r.daysToCard;
   document.getElementById('minNote').textContent = `נקודה נמוכה בתחזית: ${fmt(r.minBalance)} ב־${dateFmt(r.minDate)}`;
+  document.getElementById('cardCycleHome').innerHTML =
+    cyclesHtml(r.cardCycles, 'ניצול מסגרת כרטיס לפי מחזור');
   renderChart(r.points);
   document.getElementById('events').innerHTML = r.events.slice(0, 6).map(e =>
     `<li><span>${e.label} · ${dateFmt(e.date)}</span><b>${e.amount > 0 ? '+' : ''}${fmt(e.amount)}</b></li>`).join('') || '<li>אין אירועים</li>';
@@ -173,13 +224,26 @@ document.getElementById('exportBtn').addEventListener('click', () => {
 });
 document.getElementById('importFile').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
-  state = { ...structuredClone(defaults), ...JSON.parse(await file.text()) };
+  const imported = JSON.parse(await file.text());
+  state = { ...structuredClone(defaults), ...imported,
+    settings: { ...structuredClone(defaults.settings), ...(imported.settings || {}) } };
   save(); render();
 });
 const simDateInput = document.getElementById('simDate');
+function syncInstallmentsField() {
+  const enabled = document.getElementById('simMethod').value === 'card' &&
+    document.getElementById('simRecurrence').value === 'once';
+  const select = document.getElementById('simInstallments');
+  select.disabled = !enabled;
+  if (!enabled) select.value = '1';
+  document.getElementById('simInstallmentsField').classList.toggle('disabled', !enabled);
+}
+document.getElementById('simMethod').addEventListener('change', syncInstallmentsField);
+document.getElementById('simRecurrence').addEventListener('change', syncInstallmentsField);
 function resetSimForm() {
   editingSimId = null;
   document.getElementById('simForm').reset();
+  syncInstallmentsField();
   simDateInput.value = new Date().toISOString().slice(0, 10);
   document.getElementById('simSubmit').textContent = 'הוסף לסימולציה';
   document.getElementById('simCancelEdit').hidden = true;
@@ -193,6 +257,7 @@ document.getElementById('simForm').addEventListener('submit', e => {
     date: simDateInput.value || new Date().toISOString().slice(0, 10),
     recurrence: document.getElementById('simRecurrence').value,
     method: document.getElementById('simMethod').value,
+    installments: Math.min(12, Math.max(1, +document.getElementById('simInstallments').value || 1)),
     enabled: true
   };
   if (item.amount <= 0) return;
@@ -221,6 +286,11 @@ document.getElementById('simList').addEventListener('click', e => {
     sims = sims.filter(x => x.id !== id);
     if (editingSimId === id) resetSimForm();
     saveSims(); render();
+  } else if (act === 'postpone') {
+    const d = HowMuchLeftCalc.addMonths(item.date ? new Date(item.date + 'T00:00:00') : new Date(), 1);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    sims = sims.map(x => x.id === id ? { ...x, date: iso } : x);
+    saveSims(); render();
   } else if (act === 'edit') {
     editingSimId = id;
     document.getElementById('simTitle').value = item.title || '';
@@ -228,13 +298,17 @@ document.getElementById('simList').addEventListener('click', e => {
     simDateInput.value = String(item.date || '').slice(0, 10);
     document.getElementById('simRecurrence').value = item.recurrence || 'once';
     document.getElementById('simMethod').value = item.method || 'card';
+    document.getElementById('simInstallments').value = String(item.installments || 1);
+    syncInstallmentsField();
     document.getElementById('simSubmit').textContent = 'שמור שינוי';
     document.getElementById('simCancelEdit').hidden = false;
     document.getElementById('simTitle').focus();
   } else if (act === 'real') {
     const monthlyNote = item.recurrence === 'monthly'
       ? ' זו הוצאה חודשית חוזרת — תירשם הוצאה אמיתית אחת של הסכום הזה.'
-      : '';
+      : +item.installments > 1
+        ? ` ההוצאה ב־${item.installments} תשלומים — תירשם הוצאה אמיתית אחת של הסכום המלא.`
+        : '';
     if (!confirm(`להפוך את ״${item.title}״ (${fmt(item.amount)}) להוצאה אמיתית? היא תירשם בהוצאות ותוסר מהסימולטור.${monthlyNote}`)) return;
     state.expenses.push({
       id: Date.now(), amount: +item.amount || 0, title: item.title || 'הוצאה',

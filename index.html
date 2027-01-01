@@ -37,6 +37,7 @@
       <h2>תחזית 35 ימים</h2>
       <svg id="chart" viewBox="0 0 340 140" role="img" aria-label="גרף תחזית יתרה"></svg>
       <p id="minNote" class="muted"></p>
+      <div id="cardCycleHome"></div>
     </article>
     <article class="card">
       <h2>אירועים קרובים</h2>
@@ -68,7 +69,7 @@
       <form id="simForm">
         <input id="simTitle" type="text" placeholder="מה בא לך לקנות? (למשל: נעליים)">
         <input id="simAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="סכום ₪" required>
-        <label class="field"><span>תאריך</span><input id="simDate" type="date" required></label>
+        <label class="field field-date"><span>תאריך</span><input id="simDate" type="date" required></label>
         <div class="sim-row">
           <select id="simRecurrence" aria-label="תדירות">
             <option value="once">חד־פעמית</option>
@@ -79,6 +80,17 @@
             <option value="cash">מזומן / עו״ש</option>
           </select>
         </div>
+        <label class="field field-installments" id="simInstallmentsField"><span>תשלומים (כרטיס)</span>
+          <select id="simInstallments" aria-label="מספר תשלומים">
+            <option value="1">תשלום אחד</option>
+            <option value="2">2 תשלומים</option><option value="3">3 תשלומים</option>
+            <option value="4">4 תשלומים</option><option value="5">5 תשלומים</option>
+            <option value="6">6 תשלומים</option><option value="7">7 תשלומים</option>
+            <option value="8">8 תשלומים</option><option value="9">9 תשלומים</option>
+            <option value="10">10 תשלומים</option><option value="11">11 תשלומים</option>
+            <option value="12">12 תשלומים</option>
+          </select>
+        </label>
         <button class="primary" type="submit" id="simSubmit">הוסף לסימולציה</button>
         <button class="ghost sim-cancel" type="button" id="simCancelEdit" hidden>בטל עריכה</button>
       </form>
@@ -87,10 +99,13 @@
 
     <article class="card" id="simResultCard">
       <h2>לפני / אחרי</h2>
+      <div id="simVerdict" class="sim-verdict" hidden></div>
       <div id="simWarning" class="sim-warning" hidden></div>
+      <p class="muted" id="simGoalImpact" hidden></p>
       <table class="compare" id="simCompare"></table>
       <svg id="simChart" viewBox="0 0 340 140" role="img" aria-label="גרף תחזית עם ובלי סימולציה"></svg>
       <p class="legend"><span class="dot dot-base"></span> בלי סימולציה <span class="dot dot-sim"></span> עם סימולציה <span class="dot dot-frame"></span> גבול המסגרת</p>
+      <div id="simCardCycles"></div>
       <p class="muted" id="simNote"></p>
     </article>
 
