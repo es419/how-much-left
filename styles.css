@@ -142,3 +142,26 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-inline-start:auto;f
 .sim-gauge-labels{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11.5px;margin-top:9px;font-variant-numeric:tabular-nums}
 .sim-details-title{font-size:14px;margin:4px 0 4px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.sim-gauge-fill,.sim-gauge-marker{transition:none}}
+
+/* Quick buy, reminders, weekly summary */
+.quick-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px}
+.quick-row input{margin-bottom:10px}
+.segmented{display:flex;background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:4px;margin-bottom:12px}
+.segmented button{flex:1;border:0;background:transparent;color:var(--muted);padding:10px;border-radius:11px;font-weight:600}
+.segmented button.active{background:var(--accent);color:#fff}
+.quick-status{min-height:1.5em;margin:12px 0 0;color:var(--success);font-weight:600;line-height:1.5}
+.quick-status.pop{animation:pop .35s ease}
+@keyframes pop{from{transform:scale(.97);opacity:.4}to{transform:none;opacity:1}}
+.reminder-card{border-color:var(--accent);background:linear-gradient(160deg,var(--surface),var(--surface2))}
+.reminder-card p{line-height:1.6}
+.week-hero{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.week-hero strong{font-size:36px;font-variant-numeric:tabular-nums}
+.week-hero span{color:var(--muted);line-height:1.5}
+.progress i.over{background:var(--error)}
+.week-bars{display:flex;align-items:flex-end;gap:8px;margin-top:16px}
+.week-day{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.week-day i{width:100%;max-width:34px;background:var(--accent);border-radius:8px 8px 3px 3px;min-height:3px}
+.week-day.over i{background:var(--error)}
+.week-amt{font-size:11px;font-variant-numeric:tabular-nums;min-height:1em}
+.neg{color:var(--error)}
+@media (prefers-reduced-motion:reduce){.quick-status.pop{animation:none}}
