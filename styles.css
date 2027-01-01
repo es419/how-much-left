@@ -98,3 +98,13 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-inline-start:auto}
 .sim-verdict.tight{background:rgba(183,121,31,.14);color:var(--warn);border:1px solid rgba(183,121,31,.4)}
 .sim-verdict.no{background:rgba(192,57,43,.14);color:var(--error);border:1px solid rgba(192,57,43,.4)}
 #simGoalImpact{margin:0 0 14px;font-weight:600}
+
+.cycles{margin-top:14px}
+.cycles h3{font-size:14px;margin:0 0 8px}
+.cycle{margin-bottom:10px}
+.cycle-head{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:5px;font-variant-numeric:tabular-nums}
+.cycle-head .muted{margin:0}
+.cycle-bar{height:10px;background:var(--surface2);border-radius:99px;overflow:hidden}
+.cycle-bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .4s ease}
+.cycle.over .cycle-bar i{background:var(--error)}
+.cycle.over .cycle-head b{color:var(--error)}
