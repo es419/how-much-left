@@ -102,9 +102,48 @@ function renderSimulator() {
     : `<b class="${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}</b>`;
   const row = (label, before, after, d) =>
     `<tr><td>${label}</td><td>${fmt(before)}</td><td><b>${fmt(after)}</b></td><td>${deltaCell(d)}</td></tr>`;
+  // Hero: the one number that matters — what is left after the next charge.
+  const cardDayNum = +state.settings.cardDay || 10;
+  const monthName = new Date(base.cardDate).toLocaleDateString('he-IL', { month: 'long' });
+  const hasSim = result.activeCount > 0;
+  const heroDelta = delta.afterCard === 0
+    ? 'בלי שינוי מהמצב הנוכחי'
+    : `הפרש ${delta.afterCard > 0 ? '+' : '−'}${fmt(Math.abs(delta.afterCard))}`;
+  document.getElementById('simHero').innerHTML = `
+    <span class="sim-hero-label">אחרי ה־${cardDayNum} ב${monthName} ${hasSim ? 'יישאר לך עם הסימולציה' : 'יישאר לך'}</span>
+    <strong class="sim-hero-num${sim.afterCardBalance < 0 ? ' neg' : ''}">${fmt(sim.afterCardBalance)}</strong>
+    <span class="sim-hero-sub">${hasSim
+      ? `בלי הסימולציה: <b>${fmt(base.afterCardBalance)}</b> · ${heroDelta}`
+      : 'הוסף הוצאה למעלה כדי לראות איך היא משנה את המספר הזה'}</span>`;
+  // Headroom gauge: where the after-charge balance sits between the
+  // overdraft ceiling (-frame) and a comfortable positive balance.
+  const frame = Math.max(0, +state.settings.creditFrame || 0);
+  const gaugeMax = Math.max(1000, base.afterCardBalance, sim.afterCardBalance);
+  const gaugeMin = -frame;
+  const pos = v => Math.min(100, Math.max(0, ((v - gaugeMin) / Math.max(1, gaugeMax - gaugeMin)) * 100));
+  const headroomAfter = sim.afterCardHeadroom;
+  const gaugeLevel = headroomAfter < 0 ? 'no'
+    : headroomAfter < (+state.settings.safetyBuffer || 0) ? 'tight' : 'yes';
+  document.getElementById('simHeadroomBar').innerHTML = `
+    <div class="sim-gauge ${gaugeLevel}">
+      <div class="sim-gauge-head">
+        <span>מרווח מהמסגרת אחרי החיוב</span>
+        <b class="${headroomAfter < 0 ? 'neg' : ''}">${headroomAfter < 0 ? `חריגה של ${fmt(-headroomAfter)}` : fmt(headroomAfter)}</b>
+      </div>
+      <div class="sim-gauge-track" role="img" aria-label="מרווח מהמסגרת ${fmt(headroomAfter)}">
+        <i class="sim-gauge-fill" style="width:${pos(sim.afterCardBalance)}%"></i>
+        <i class="sim-gauge-zero" style="inset-inline-start:${pos(0)}%"></i>
+        ${hasSim && delta.afterCard !== 0 ? `<i class="sim-gauge-base" style="inset-inline-start:${pos(base.afterCardBalance)}%" title="בלי סימולציה"></i>` : ''}
+        <i class="sim-gauge-marker" style="inset-inline-start:${pos(sim.afterCardBalance)}%"></i>
+      </div>
+      <div class="sim-gauge-labels">
+        <span>תקרה ${fmt(-frame)}</span>
+        <span>אפס</span>
+        <span>${hasSim && delta.afterCard !== 0 ? 'הקו האפור: בלי סימולציה' : ''}</span>
+      </div>
+    </div>`;
   document.getElementById('simCompare').innerHTML =
     '<tr><th></th><th>עכשיו</th><th>עם סימולציה</th><th>הפרש</th></tr>' +
-    row(`יתרה אחרי החיוב (${dateFmt(base.cardDate)})`, base.afterCardBalance, sim.afterCardBalance, delta.afterCard) +
     row('מרווח מהמסגרת אחרי החיוב הקרוב', base.afterCardHeadroom, sim.afterCardHeadroom, delta.afterCardHeadroom) +
     row('מרווח מהמסגרת בנקודה הנמוכה (45 יום)', base.headroom, sim.headroom, delta.headroom) +
     row('בטוח להוציא היום', base.safeDaily, sim.safeDaily, delta.safeDaily) +
@@ -141,9 +180,7 @@ function renderSimulator() {
       ? `⚠️ שימו לב: עם הסימולציה הזאת התחזית חורגת מהמסגרת. הנקודה הנמוכה ${fmt(sim.minBalance)} ב־${dateFmt(sim.minDate)}, מתחת לגבול ${fmt(-state.settings.creditFrame)}.`
       : `⚠️ התחזית חורגת מהמסגרת גם בלי הסימולציה, והסימולציה מעמיקה את החריגה ל־${fmt(sim.minBalance)} ב־${dateFmt(sim.minDate)}.`;
   } else {
-    warning.hidden = false;
-    warning.className = 'sim-warning ok';
-    warning.textContent = `✓ נשארים בתוך המסגרת גם עם הסימולציה. מרווח מהמסגרת: ${fmt(sim.headroom)}.`;
+    warning.hidden = true;
   }
   renderChart(sim.points, 'simChart', base.points, -(+state.settings.creditFrame || 0));
   document.getElementById('simCardCycles').innerHTML =
