@@ -95,7 +95,8 @@ function renderSimulator() {
   document.getElementById('simCompare').innerHTML =
     '<tr><th></th><th>עכשיו</th><th>עם סימולציה</th><th>הפרש</th></tr>' +
     row(`יתרה אחרי החיוב (${dateFmt(base.cardDate)})`, base.afterCardBalance, sim.afterCardBalance, delta.afterCard) +
-    row('מרווח מהמסגרת', base.headroom, sim.headroom, delta.headroom) +
+    row('מרווח מהמסגרת אחרי החיוב הקרוב', base.afterCardHeadroom, sim.afterCardHeadroom, delta.afterCardHeadroom) +
+    row('מרווח מהמסגרת בנקודה הנמוכה (45 יום)', base.headroom, sim.headroom, delta.headroom) +
     row('בטוח להוציא היום', base.safeDaily, sim.safeDaily, delta.safeDaily) +
     row('נקודה נמוכה בתחזית', base.minBalance, sim.minBalance, delta.minBalance);
   const verdictEl = document.getElementById('simVerdict');
@@ -166,9 +167,9 @@ function render() {
     ? `אפשר להוציא עד ${fmt(r.safeTotal)} עד החיוב ב־${dateFmt(r.cardDate)} ועדיין להישאר במסגרת.`
     : 'שימו לב: התחזית חורגת מהמסגרת. כדאי לעצור הוצאות או להעביר כרית ביטחון.';
   document.getElementById('afterCard').textContent = fmt(r.afterCardBalance);
-  document.getElementById('headroom').textContent = fmt(r.headroom);
+  document.getElementById('headroom').textContent = fmt(r.afterCardHeadroom);
   document.getElementById('daysToCard').textContent = r.daysToCard;
-  document.getElementById('minNote').textContent = `נקודה נמוכה בתחזית: ${fmt(r.minBalance)} ב־${dateFmt(r.minDate)}`;
+  document.getElementById('minNote').textContent = `נקודה נמוכה בתחזית: ${fmt(r.minBalance)} ב־${dateFmt(r.minDate)} · מרווח מהמסגרת שם: ${fmt(r.headroom)}. החיוב הצפוי נספר פעם אחת בלבד; שכר והוראת חיסכון חוזרים חודשית.`;
   document.getElementById('cardCycleHome').innerHTML =
     cyclesHtml(r.cardCycles, 'ניצול מסגרת כרטיס לפי מחזור');
   renderChart(r.points);
