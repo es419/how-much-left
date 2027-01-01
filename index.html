@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="כמה נשאר">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <main class="app">
@@ -114,11 +114,13 @@
       <p class="muted">כרטיס: ההוצאה תיכנס לחיוב הקרוב שאחרי תאריך הקנייה. מזומן/עו״ש: יורד מהיתרה בתאריך עצמו.</p>
     </article>
 
-    <article class="card" id="simResultCard">
-      <h2>לפני / אחרי</h2>
+    <article class="card sim-result" id="simResultCard">
+      <div id="simHero" class="sim-hero" aria-live="polite"></div>
       <div id="simVerdict" class="sim-verdict" hidden></div>
+      <div id="simHeadroomBar"></div>
       <div id="simWarning" class="sim-warning" hidden></div>
       <p class="muted" id="simGoalImpact" hidden></p>
+      <h3 class="sim-details-title">הפרטים</h3>
       <table class="compare" id="simCompare"></table>
       <svg id="simChart" viewBox="0 0 340 140" role="img" aria-label="גרף תחזית עם ובלי סימולציה"></svg>
       <p class="legend"><span class="dot dot-base"></span> בלי סימולציה <span class="dot dot-sim"></span> עם סימולציה <span class="dot dot-frame"></span> גבול המסגרת</p>
@@ -170,8 +172,8 @@
     <button data-view="settings"><span>⚙</span>הגדרות</button>
   </nav>
 </main>
-<script src="calc.js?v=8"></script>
-<script src="cashew.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="calc.js?v=9"></script>
+<script src="cashew.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

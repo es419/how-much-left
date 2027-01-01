@@ -116,3 +116,29 @@ input[type="date"]::-webkit-calendar-picker-indicator{margin-inline-start:auto;f
 .field-badge input{width:26px;height:26px;accent-color:var(--accent)}
 #cashewPreview{margin-top:12px}
 #cashewPreview ul{margin:8px 0;padding-inline-start:18px}
+
+/* Simulator result hero: one clear number after the next charge */
+.sim-result{padding-top:24px}
+.sim-hero{text-align:center;padding:6px 4px 18px}
+.sim-hero-label{display:block;color:var(--muted);font-size:15px;font-weight:600}
+.sim-hero-num{display:block;font-size:clamp(48px,15vw,68px);line-height:1.08;margin:8px 0 6px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--accent-text)}
+.sim-hero-num.neg{color:var(--error)}
+.sim-hero-sub{display:block;color:var(--muted);font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums}
+.sim-hero-sub b{color:var(--text)}
+.sim-result .sim-verdict{font-size:20px;padding:16px;margin-bottom:16px;border-radius:16px}
+.sim-gauge{background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:16px}
+.sim-gauge-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;margin-bottom:12px}
+.sim-gauge-head b{font-size:17px;font-variant-numeric:tabular-nums}
+.sim-gauge-head b.neg{color:var(--error)}
+.sim-gauge-track{position:relative;height:14px;background:var(--surface);border:1px solid var(--border);border-radius:99px}
+.sim-gauge-fill{position:absolute;top:0;bottom:0;inset-inline-start:0;border-radius:99px;background:var(--success);opacity:.55;transition:width .45s ease}
+.sim-gauge.tight .sim-gauge-fill{background:var(--warn)}
+.sim-gauge.no .sim-gauge-fill{background:var(--error)}
+.sim-gauge-zero{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--muted);opacity:.6;transform:translateX(50%)}
+.sim-gauge-base{position:absolute;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--muted);transform:translateX(50%)}
+.sim-gauge-marker{position:absolute;top:50%;width:20px;height:20px;border-radius:50%;background:var(--surface);border:4px solid var(--accent);transform:translate(50%,-50%);box-shadow:var(--shadow);transition:inset-inline-start .45s ease}
+.sim-gauge.tight .sim-gauge-marker{border-color:var(--warn)}
+.sim-gauge.no .sim-gauge-marker{border-color:var(--error)}
+.sim-gauge-labels{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11.5px;margin-top:9px;font-variant-numeric:tabular-nums}
+.sim-details-title{font-size:14px;margin:4px 0 4px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.sim-gauge-fill,.sim-gauge-marker{transition:none}}
