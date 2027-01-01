@@ -1,5 +1,5 @@
-const CACHE = 'how-much-left-v10';
-const ASSETS = ['./', 'index.html', 'styles.css?v=9', 'app.js?v=9', 'calc.js?v=9', 'cashew.js?v=9', 'manifest.json', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon-32.png'];
+const CACHE = 'how-much-left-v11';
+const ASSETS = ['./', 'index.html', 'styles.css?v=11', 'app.js?v=11', 'calc.js?v=11', 'cashew.js?v=11', 'manifest.json', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon-32.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
