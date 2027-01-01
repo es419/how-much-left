@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="כמה נשאר לי באמת">
+  <title>כמה נשאר לי באמת</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B0824A"/>
+      <stop offset="1" stop-color="#7D5F30"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.18" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- רקע מלא בלי שקיפות: חובה ל־apple-touch-icon ובטוח ל־maskable -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <!-- מטבע -->
+  <circle cx="256" cy="266" r="170" fill="#3C2A12" opacity="0.28"/>
+  <circle cx="256" cy="256" r="170" fill="#F6F4F0" stroke="#E8DCC4" stroke-width="4"/>
+  <!-- מד יתרה: הקשת המלאה היא החלק שנשאר -->
+  <circle cx="256" cy="256" r="128" fill="none" stroke="#E7D9BE" stroke-width="30"/>
+  <circle cx="256" cy="256" r="128" fill="none" stroke="#A67C44" stroke-width="30"
+          stroke-linecap="round" stroke-dasharray="579.1 225.2"
+          transform="rotate(-90 256 256)"/>
+  <text x="256" y="264" text-anchor="middle" dominant-baseline="central"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif"
+        font-size="168" font-weight="700" fill="#7D5F30">₪</text>
+</svg>
