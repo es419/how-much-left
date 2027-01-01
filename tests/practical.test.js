@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const calc = require('../calc.js');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const settings = {
   balance: 658, salary: 3105, salaryDay: 9, cardCharge: 5182, cardDay: 10,
@@ -41,4 +43,18 @@ test('reminders fire on salary day, day before charge, charge day only', () => {
   assert.equal(calc.reminderFor({ ...settings, cardDay: 20 }, fc, new Date(2027, 0, 9)).type, 'salary-today');
   assert.equal(calc.reminderFor(settings, fc, new Date(2027, 0, 5)), null);
   assert.match(calc.reminderFor(settings, fc, new Date(2027, 0, 10)).body, /מרווח/);
+});
+
+test('no quick-buy card on main screen; reminders, weekly and card logic stay', () => {
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  assert.doesNotMatch(html, /quickCard|quickForm|data-quick-method|קניתי/);
+  assert.doesNotMatch(app, /quickMethod|quickForm|data-quick-method/);
+  assert.match(html, /reminderCard/);
+  assert.match(html, /weeklyCard/);
+  // Deleting a card expense lowers the expected charge again.
+  assert.match(app, /removed\.method === 'card'[\s\S]*?cardCharge = Math\.max\(0/);
+  // Simulator "make real" keeps the payment method and raises card charge.
+  assert.match(app, /item\.method === 'card'[\s\S]*?method: item\.method === 'card' \? 'card' : 'cash'/);
 });
