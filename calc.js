@@ -149,14 +149,15 @@
     const cardDate = nextDayOfMonth(from, s.cardDay || 10);
     const afterCard = points.find(p => startOfDay(p.date) >= cardDate) || points[points.length - 1];
     const frame = +s.creditFrame || 0;
-    const headroom = minPoint.balance + frame;
+    const headroom = minPoint.balance + frame; // at the forecast low point
+    const afterCardHeadroom = afterCard.balance + frame;
     const safetyBuffer = +s.safetyBuffer || 0;
     const safeTotal = Math.max(0, headroom - safetyBuffer);
     const daysToCard = Math.max(1, Math.round((cardDate - from) / DAY) + 1);
     return {
       spent, points, events, simEvents, minBalance: minPoint.balance, minDate: minPoint.date,
       afterCardBalance: afterCard.balance, cardDate: cardDate.toISOString(),
-      headroom, safeTotal, safeDaily: Math.floor(safeTotal / daysToCard),
+      headroom, minHeadroom: headroom, afterCardHeadroom, safeTotal, safeDaily: Math.floor(safeTotal / daysToCard),
       safeWeekly: Math.floor(safeTotal / Math.max(1, Math.ceil(daysToCard / 7))),
       daysToCard, withinFrame: minPoint.balance >= -frame,
       cardCycles: cardCycles(s, simItems, from)
@@ -181,6 +182,7 @@
       delta: {
         afterCard: sim.afterCardBalance - base.afterCardBalance,
         headroom: sim.headroom - base.headroom,
+        afterCardHeadroom: sim.afterCardHeadroom - base.afterCardHeadroom,
         safeDaily: sim.safeDaily - base.safeDaily,
         minBalance: sim.minBalance - base.minBalance
       },
