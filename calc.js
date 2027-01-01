@@ -41,9 +41,12 @@
     return target;
   }
   // Hypothetical "what if" expenses. Each item:
-  // { id, title, amount, date, recurrence: 'once'|'monthly', method: 'card'|'cash', enabled }
+  // { id, title, amount, date, recurrence: 'once'|'monthly', method: 'card'|'cash',
+  //   installments: 1..12 (card only), enabled }
   // Cash hits the checking balance on its date. Card hits the first card
-  // charge day strictly after the purchase date. Disabled items are ignored.
+  // charge day strictly after the purchase date; with installments the amount
+  // is split across that many consecutive monthly charges (last one takes
+  // the rounding remainder). Disabled items are ignored.
   function simulationEvents(s, simItems, from, horizonDays) {
     const start = startOfDay(from);
     const end = addDays(start, horizonDays || 35);
@@ -53,25 +56,32 @@
       if (!item || item.enabled === false || amount <= 0) continue;
       const first = item.date ? startOfDay(item.date) : start;
       if (isNaN(first)) continue;
-      const monthly = item.recurrence === 'monthly';
-      for (let k = 0; k < 60; k++) {
-        const occurrence = monthly ? addMonths(first, k) : first;
-        if (!monthly && k > 0) break;
-        if (occurrence > end) break;
+      const installments = item.method === 'card'
+        ? Math.min(12, Math.max(1, Math.round(+item.installments || 1))) : 1;
+      const monthly = item.recurrence === 'monthly' && installments === 1;
+      const perInstallment = Math.round(amount / installments * 100) / 100;
+      const series = installments > 1 ? installments : (monthly ? 60 : 1);
+      for (let k = 0; k < series; k++) {
+        const occurrence = (monthly || installments > 1) ? addMonths(first, k) : first;
+        if (occurrence > end && installments === 1) break;
         let effective = item.method === 'card'
           ? nextDayOfMonth(addDays(occurrence, 1), s.cardDay || 10)
           : occurrence;
         if (effective < start) {
-          if (monthly) continue; // past occurrences of a recurring item are gone
+          if (monthly || installments > 1) continue; // past charges are gone
           effective = start; // a past one-off is treated as owed now
         }
         if (effective > end) {
-          if (monthly) break;
+          if (monthly || installments > 1) break;
           continue;
         }
+        const part = installments > 1
+          ? (k === installments - 1 ? Math.round((amount - perInstallment * (installments - 1)) * 100) / 100 : perInstallment)
+          : amount;
         out.push({
           type: 'sim', simId: item.id, label: item.title || 'הוצאה',
-          amount: -amount, date: effective.toISOString()
+          amount: -part, date: effective.toISOString(),
+          ...(installments > 1 ? { installment: k + 1, installments } : {})
         });
       }
     }
@@ -133,8 +143,43 @@
         minBalance: sim.minBalance - base.minBalance
       },
       breachesFrame: !sim.withinFrame,
-      newBreach: base.withinFrame && !sim.withinFrame
+      newBreach: base.withinFrame && !sim.withinFrame,
+      verdict: verdict(s, sim, simItems),
+      goalImpact: goalImpact(s, simItems)
     };
   }
-  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, forecast, simulate, goalProgress };
+  // One-line verdict from the headroom left after the simulation:
+  // below the frame -> 'no'; inside the safety buffer -> 'tight'; else 'yes'.
+  function verdict(s, simForecast, simItems) {
+    const active = (simItems || []).some(i => i && i.enabled !== false && +i.amount > 0);
+    if (!active) return null;
+    const headroom = simForecast.headroom;
+    const buffer = Math.max(0, +s.safetyBuffer || 0);
+    if (headroom < 0) return { level: 'no', label: 'לא עכשיו', headroom };
+    if (headroom < buffer) return { level: 'tight', label: 'אפשר, אבל צפוף', headroom };
+    return { level: 'yes', label: 'אפשר', headroom };
+  }
+  // How much the active simulations push the apartment goal back, assuming
+  // every shekel spent is a shekel not saved. Monthly recurring items count
+  // a full year. Delay is exact (total / monthly saving) plus whole months.
+  function goalImpact(s, simItems) {
+    const monthly = +s.monthlySaving || 0;
+    let total = 0;
+    for (const item of simItems || []) {
+      if (!item || item.enabled === false || +item.amount <= 0) continue;
+      total += item.recurrence === 'monthly' && !(+item.installments > 1)
+        ? +item.amount * 12 : +item.amount;
+    }
+    const goal = goalProgress(s);
+    if (total <= 0) return { total: 0, delayMonths: 0, monthsBefore: goal.months, monthsAfter: goal.months };
+    if (monthly <= 0) return { total, delayMonths: null, monthsBefore: goal.months, monthsAfter: null };
+    const monthsAfter = Math.ceil((goal.remaining + total) / monthly);
+    return {
+      total,
+      delayMonths: Math.round(total / monthly * 10) / 10,
+      monthsBefore: goal.months,
+      monthsAfter
+    };
+  }
+  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, forecast, simulate, verdict, goalImpact, goalProgress };
 });
