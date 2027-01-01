@@ -40,3 +40,17 @@ test('nextDayOfMonth rolls to next month', () => {
   assert.equal(d.getMonth(), 1);
   assert.equal(d.getDate(), 10);
 });
+
+test('Elad numbers: card charge counted once, salary/savings monthly, headroom after charge', () => {
+  const s = { balance: 658, salary: 3105, salaryDay: 9, cardCharge: 5182, cardDay: 10,
+    savingsOrder: 1350, savingsDay: 10, fixedMonthly: 0, fixedDay: 1,
+    creditFrame: 3000, cardFrame: 4000, safetyBuffer: 0 };
+  const r = calc.forecast(s, [], new Date(2027, 0, 1), 45);
+  assert.equal(r.afterCardBalance, -2769);
+  assert.equal(r.afterCardHeadroom, 231);
+  assert.equal(r.minBalance, -2769);
+  assert.equal(r.headroom, 231);
+  assert.equal(r.events.filter(e => e.type === 'card').length, 1);
+  assert.equal(r.events.filter(e => e.type === 'salary').length, 2);
+  assert.equal(r.events.filter(e => e.type === 'savings').length, 2);
+});
