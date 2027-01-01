@@ -61,6 +61,49 @@
     <article class="card"><h2>היסטוריה</h2><ul id="expenseList" class="list"></ul></article>
   </section>
 
+  <section class="view" id="view-simulator">
+    <article class="card">
+      <h2>סימולטור ״מה אם״</h2>
+      <p class="muted sim-intro">הוסף הוצאה היפותטית וראה מה היא עושה ליתרה, למרווח מהמסגרת ולתקציב היומי — בלי לגעת בנתונים האמיתיים.</p>
+      <form id="simForm">
+        <input id="simTitle" type="text" placeholder="מה בא לך לקנות? (למשל: נעליים)">
+        <input id="simAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="סכום ₪" required>
+        <label class="field"><span>תאריך</span><input id="simDate" type="date" required></label>
+        <div class="sim-row">
+          <select id="simRecurrence" aria-label="תדירות">
+            <option value="once">חד־פעמית</option>
+            <option value="monthly">חודשית חוזרת</option>
+          </select>
+          <select id="simMethod" aria-label="אמצעי תשלום">
+            <option value="card">כרטיס אשראי</option>
+            <option value="cash">מזומן / עו״ש</option>
+          </select>
+        </div>
+        <button class="primary" type="submit" id="simSubmit">הוסף לסימולציה</button>
+        <button class="ghost sim-cancel" type="button" id="simCancelEdit" hidden>בטל עריכה</button>
+      </form>
+      <p class="muted">כרטיס: ההוצאה תיכנס לחיוב הקרוב שאחרי תאריך הקנייה. מזומן/עו״ש: יורד מהיתרה בתאריך עצמו.</p>
+    </article>
+
+    <article class="card" id="simResultCard">
+      <h2>לפני / אחרי</h2>
+      <div id="simWarning" class="sim-warning" hidden></div>
+      <table class="compare" id="simCompare"></table>
+      <svg id="simChart" viewBox="0 0 340 140" role="img" aria-label="גרף תחזית עם ובלי סימולציה"></svg>
+      <p class="legend"><span class="dot dot-base"></span> בלי סימולציה <span class="dot dot-sim"></span> עם סימולציה <span class="dot dot-frame"></span> גבול המסגרת</p>
+      <p class="muted" id="simNote"></p>
+    </article>
+
+    <article class="card">
+      <h2>הוצאות בסימולציה</h2>
+      <ul id="simList" class="list"></ul>
+      <div class="row">
+        <button id="simClear" class="ghost" type="button">נקה הכול</button>
+      </div>
+      <p class="muted">הסימולציות נשמרות בנפרד במכשיר ולא משנות שום נתון אמיתי, עד שתלחץ ״הפוך לאמיתית״.</p>
+    </article>
+  </section>
+
   <section class="view" id="view-goal">
     <article class="card">
       <h2>יעד מעבר דירה</h2>
@@ -86,6 +129,7 @@
     <i class="pill-indicator"></i>
     <button data-view="home" class="active"><span>⌂</span>בית</button>
     <button data-view="expenses"><span>＋</span>הוצאות</button>
+    <button data-view="simulator"><span>⚖</span>סימולטור</button>
     <button data-view="goal"><span>◎</span>יעד</button>
     <button data-view="settings"><span>⚙</span>הגדרות</button>
   </nav>

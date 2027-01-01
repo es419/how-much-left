@@ -33,17 +33,65 @@
     }
     return events.sort((a, b) => new Date(a.date) - new Date(b.date));
   }
-  function forecast(s, expenses, today, horizonDays) {
+  function addMonths(d, n) {
+    const base = startOfDay(d);
+    const day = base.getDate();
+    const target = new Date(base.getFullYear(), base.getMonth() + n, 1);
+    target.setDate(Math.min(day, new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()));
+    return target;
+  }
+  // Hypothetical "what if" expenses. Each item:
+  // { id, title, amount, date, recurrence: 'once'|'monthly', method: 'card'|'cash', enabled }
+  // Cash hits the checking balance on its date. Card hits the first card
+  // charge day strictly after the purchase date. Disabled items are ignored.
+  function simulationEvents(s, simItems, from, horizonDays) {
+    const start = startOfDay(from);
+    const end = addDays(start, horizonDays || 35);
+    const out = [];
+    for (const item of simItems || []) {
+      const amount = +item.amount || 0;
+      if (!item || item.enabled === false || amount <= 0) continue;
+      const first = item.date ? startOfDay(item.date) : start;
+      if (isNaN(first)) continue;
+      const monthly = item.recurrence === 'monthly';
+      for (let k = 0; k < 60; k++) {
+        const occurrence = monthly ? addMonths(first, k) : first;
+        if (!monthly && k > 0) break;
+        if (occurrence > end) break;
+        let effective = item.method === 'card'
+          ? nextDayOfMonth(addDays(occurrence, 1), s.cardDay || 10)
+          : occurrence;
+        if (effective < start) {
+          if (monthly) continue; // past occurrences of a recurring item are gone
+          effective = start; // a past one-off is treated as owed now
+        }
+        if (effective > end) {
+          if (monthly) break;
+          continue;
+        }
+        out.push({
+          type: 'sim', simId: item.id, label: item.title || 'הוצאה',
+          amount: -amount, date: effective.toISOString()
+        });
+      }
+    }
+    return out.sort((a, b) => new Date(a.date) - new Date(b.date));
+  }
+  function forecast(s, expenses, today, horizonDays, simItems) {
     const from = startOfDay(today || new Date());
     const days = horizonDays || 35;
     const spent = (expenses || []).reduce((sum, e) => sum + (+e.amount || 0), 0);
     let balance = (+s.balance || 0) - spent;
     const events = eventsFor(s, from, days);
+    const simEvents = simulationEvents(s, simItems, from, days);
     const points = [];
     for (let i = 0; i <= days; i++) {
       const date = addDays(from, i);
       const todays = events.filter(e => startOfDay(e.date).getTime() === date.getTime());
       for (const e of todays) balance += e.amount;
+      for (const e of simEvents) {
+        if (startOfDay(e.date).getTime() === date.getTime()) balance += e.amount;
+      }
       points.push({ date: date.toISOString(), balance: Math.round(balance), events: todays.map(e => e.label) });
     }
     const minPoint = points.reduce((a, b) => b.balance < a.balance ? b : a, points[0]);
@@ -55,7 +103,7 @@
     const safeTotal = Math.max(0, headroom - safetyBuffer);
     const daysToCard = Math.max(1, Math.round((cardDate - from) / DAY) + 1);
     return {
-      spent, points, events, minBalance: minPoint.balance, minDate: minPoint.date,
+      spent, points, events, simEvents, minBalance: minPoint.balance, minDate: minPoint.date,
       afterCardBalance: afterCard.balance, cardDate: cardDate.toISOString(),
       headroom, safeTotal, safeDaily: Math.floor(safeTotal / daysToCard),
       safeWeekly: Math.floor(safeTotal / Math.max(1, Math.ceil(daysToCard / 7))),
@@ -71,5 +119,22 @@
       months: remaining === 0 ? 0 : monthly > 0 ? Math.ceil(remaining / monthly) : null
     };
   }
-  return { startOfDay, addDays, nextDayOfMonth, eventsFor, forecast, goalProgress };
+  // Before/after comparison. Pure: never mutates settings, expenses or simItems.
+  function simulate(s, expenses, simItems, today, horizonDays) {
+    const base = forecast(s, expenses, today, horizonDays);
+    const sim = forecast(s, expenses, today, horizonDays, simItems);
+    return {
+      base, sim,
+      activeCount: (simItems || []).filter(i => i && i.enabled !== false && +i.amount > 0).length,
+      delta: {
+        afterCard: sim.afterCardBalance - base.afterCardBalance,
+        headroom: sim.headroom - base.headroom,
+        safeDaily: sim.safeDaily - base.safeDaily,
+        minBalance: sim.minBalance - base.minBalance
+      },
+      breachesFrame: !sim.withinFrame,
+      newBreach: base.withinFrame && !sim.withinFrame
+    };
+  }
+  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, forecast, simulate, goalProgress };
 });
