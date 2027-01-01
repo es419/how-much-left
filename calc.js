@@ -18,7 +18,7 @@
     const end = addDays(from, horizonDays);
     const defs = [
       { type: 'salary', label: 'שכר', amount: +s.salary || 0, day: s.salaryDay },
-      { type: 'card', label: 'חיוב כרטיס', amount: -(+s.cardCharge || 0), day: s.cardDay },
+      { type: 'card', label: 'חיוב כרטיס', amount: -(+s.cardCharge || 0), day: s.cardDay, once: true },
       { type: 'savings', label: 'הוראת חיסכון', amount: -(+s.savingsOrder || 0), day: s.savingsDay },
       { type: 'fixed', label: 'הוצאות קבועות', amount: -(+s.fixedMonthly || 0), day: s.fixedDay || 1 }
     ];
@@ -28,6 +28,7 @@
       let date = nextDayOfMonth(from, def.day);
       while (date <= end) {
         events.push({ ...def, date: date.toISOString() });
+        if (def.once) break; // upcoming card charge only; next cycle starts from zero
         date = nextDayOfMonth(addDays(date, 1), def.day);
       }
     }
@@ -87,6 +88,46 @@
     }
     return out.sort((a, b) => new Date(a.date) - new Date(b.date));
   }
+  // Card-frame utilization per billing cycle. The frame resets on the
+  // charge day: the current cycle is the upcoming charge (expected charge
+  // plus simulated card purchases landing on it); the next cycle starts
+  // from zero, so a purchase after the charge day loads the next cycle,
+  // not the current one. Installments appear in each cycle they hit.
+  function cardCycles(s, simItems, today) {
+    const from = startOfDay(today || new Date());
+    const cardDay = s.cardDay || 10;
+    const frame = +s.cardFrame || 0;
+    const firstCharge = nextDayOfMonth(from, cardDay);
+    const chargeDate = k => {
+      const base = new Date(firstCharge.getFullYear(), firstCharge.getMonth() + k, 1);
+      base.setDate(Math.min(cardDay, new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate()));
+      return base;
+    };
+    const simEvents = simulationEvents(s, simItems, from, 400);
+    const byCycle = new Map();
+    let lastCycle = 1; // always show current + next
+    for (const e of simEvents) {
+      const d = startOfDay(e.date);
+      let k = (d.getFullYear() - firstCharge.getFullYear()) * 12 + (d.getMonth() - firstCharge.getMonth());
+      if (chargeDate(k).getTime() !== d.getTime()) continue;
+      byCycle.set(k, (byCycle.get(k) || 0) - e.amount);
+      if (e.installment || k <= 1) lastCycle = Math.max(lastCycle, k);
+    }
+    const cycles = [];
+    for (let k = 0; k <= Math.min(lastCycle, 12); k++) {
+      const baseAmount = k === 0 ? (+s.cardCharge || 0) : 0; // reset after charge day
+      const simAmount = Math.round((byCycle.get(k) || 0) * 100) / 100;
+      const total = Math.round((baseAmount + simAmount) * 100) / 100;
+      cycles.push({
+        index: k, chargeDate: chargeDate(k).toISOString(),
+        base: baseAmount, simAmount, total, frame,
+        remaining: frame - total,
+        utilization: frame > 0 ? Math.round(total / frame * 100) : null,
+        overFrame: frame > 0 && total > frame
+      });
+    }
+    return cycles;
+  }
   function forecast(s, expenses, today, horizonDays, simItems) {
     const from = startOfDay(today || new Date());
     const days = horizonDays || 35;
@@ -117,7 +158,8 @@
       afterCardBalance: afterCard.balance, cardDate: cardDate.toISOString(),
       headroom, safeTotal, safeDaily: Math.floor(safeTotal / daysToCard),
       safeWeekly: Math.floor(safeTotal / Math.max(1, Math.ceil(daysToCard / 7))),
-      daysToCard, withinFrame: minPoint.balance >= -frame
+      daysToCard, withinFrame: minPoint.balance >= -frame,
+      cardCycles: cardCycles(s, simItems, from)
     };
   }
   function goalProgress(s) {
@@ -181,5 +223,5 @@
       monthsAfter
     };
   }
-  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, forecast, simulate, verdict, goalImpact, goalProgress };
+  return { startOfDay, addDays, addMonths, nextDayOfMonth, eventsFor, simulationEvents, cardCycles, forecast, simulate, verdict, goalImpact, goalProgress };
 });
