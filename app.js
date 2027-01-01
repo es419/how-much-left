@@ -4,7 +4,7 @@ const defaults = {
   settings: {
     balance: 1000, salary: 3200, salaryDay: 9, cardCharge: 1800, cardDay: 10,
     savingsOrder: 800, savingsDay: 10, fixedMonthly: 300, fixedDay: 1,
-    creditFrame: 3000, cardFrame: 4000, safetyBuffer: 300, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
+    creditFrame: 3000, cardFrame: 4000, safetyBuffer: 300, badgeEnabled: 1, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
   },
   expenses: [], theme: 'light'
 };
@@ -45,6 +45,16 @@ const fields = [
   ['goalTarget','יעד מעבר דירה ₪'],['goalSaved','נחסך עד כה ₪'],['monthlySaving','חיסכון חודשי ₪']
 ];
 
+function updateBadge(r) {
+  const toggle = document.getElementById('badgeToggle');
+  if (toggle) toggle.checked = !!state.settings.badgeEnabled;
+  if (!('setAppBadge' in navigator)) return;
+  try {
+    if (!state.settings.badgeEnabled) { navigator.clearAppBadge && navigator.clearAppBadge(); return; }
+    const warning = r.afterCardHeadroom < (+state.settings.safetyBuffer || 0);
+    navigator.setAppBadge(warning ? 1 : Math.max(0, r.daysToCard - 1));
+  } catch { /* Badging API unavailable */ }
+}
 function renderSettings() {
   const form = document.getElementById('settingsForm');
   form.innerHTML = fields.map(([k, label]) =>
@@ -169,6 +179,7 @@ function render() {
   document.getElementById('afterCard').textContent = fmt(r.afterCardBalance);
   document.getElementById('headroom').textContent = fmt(r.afterCardHeadroom);
   document.getElementById('daysToCard').textContent = r.daysToCard;
+  updateBadge(r);
   document.getElementById('minNote').textContent = `נקודה נמוכה בתחזית: ${fmt(r.minBalance)} ב־${dateFmt(r.minDate)} · מרווח מהמסגרת שם: ${fmt(r.headroom)}. החיוב הצפוי נספר פעם אחת בלבד; שכר והוראת חיסכון חוזרים חודשית.`;
   document.getElementById('cardCycleHome').innerHTML =
     cyclesHtml(r.cardCycles, 'ניצול מסגרת כרטיס לפי מחזור');
@@ -324,6 +335,71 @@ document.getElementById('simClear').addEventListener('click', () => {
   if (!sims.length || !confirm('לנקות את כל ההוצאות מהסימולטור? הנתונים האמיתיים לא יושפעו.')) return;
   sims = []; resetSimForm(); saveSims(); render();
 });
+
+// ---- Cashew CSV import ----
+let pendingCashew = null;
+function renderCashewPreview(parsed, plan) {
+  const box = document.getElementById('cashewPreview');
+  const actions = document.getElementById('cashewActions');
+  if (!parsed || parsed.error) {
+    box.hidden = false; actions.hidden = true;
+    box.innerHTML = '<p class="sim-warning danger">לא הצלחתי לקרוא את הקובץ. ודא שזה קובץ CSV מייצוא Cashew עם עמודות תאריך וסכום.</p>';
+    return;
+  }
+  box.hidden = false; actions.hidden = false;
+  const range = plan.dateFrom ? `${dateFmt(plan.dateFrom)} – ${dateFmt(plan.dateTo)}` : '—';
+  box.innerHTML = `<h3>תצוגה מקדימה</h3><ul>
+    <li>${parsed.transactions.length} הוצאות בקובץ · ${range} · סכום כולל ${fmt(plan.total)}</li>
+    <li>כרטיס מהמחזור הנוכחי: ${plan.cardCurrent.length} (${fmt(plan.cardCurrentTotal)}) — יתווספו לחיוב הכרטיס הצפוי</li>
+    <li>מזומן/עו״ש מהמחזור הנוכחי: ${plan.cashRecent.length} (${fmt(plan.cashRecentTotal)}) — יירשמו כהוצאות</li>
+    <li>כפילויות שידולגו: ${plan.duplicates.length}</li>
+    <li>ישנות שכבר חויבו/שוקפו ביתרה וידולגו: כרטיס ${plan.cardPast.length}, מזומן ${plan.cashOld.length}</li>
+    <li>הכנסות שדולגו: ${parsed.skipped.income} · תיקוני מאזן: ${parsed.skipped.balanceCorrection} · שורות לא תקינות: ${parsed.skipped.invalid}</li>
+  </ul>`;
+}
+document.getElementById('cashewFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  document.getElementById('cashewStatus').textContent = '';
+  if (!file) return;
+  const text = await file.text();
+  const parsed = HowMuchLeftCashew.parseCashewCsv(text, {
+    defaultMethod: document.getElementById('cashewDefaultMethod').value
+  });
+  const plan = parsed.error ? null
+    : HowMuchLeftCashew.planImport(parsed.transactions, state.expenses, state.settings, new Date());
+  pendingCashew = parsed.error ? null : { parsed, plan };
+  renderCashewPreview(parsed, plan);
+  e.target.value = '';
+});
+document.getElementById('cashewCancel').addEventListener('click', () => {
+  pendingCashew = null;
+  document.getElementById('cashewPreview').hidden = true;
+  document.getElementById('cashewActions').hidden = true;
+});
+document.getElementById('cashewConfirm').addEventListener('click', () => {
+  if (!pendingCashew) return;
+  const { plan } = pendingCashew;
+  // Card purchases in the current cycle raise the expected charge; they
+  // are not also logged as expenses, so the balance is not hit twice.
+  state.settings.cardCharge = Math.round(((+state.settings.cardCharge || 0) + plan.cardCurrentTotal) * 100) / 100;
+  for (const tx of plan.cashRecent) {
+    state.expenses.push({
+      id: Date.now() + Math.random(), amount: tx.amount, title: tx.title,
+      category: tx.category || 'אחר', date: tx.date + 'T12:00:00', source: 'cashew'
+    });
+  }
+  document.getElementById('cashewStatus').textContent =
+    `יובא: חיוב הכרטיס הצפוי עלה ב־${fmt(plan.cardCurrentTotal)}, נרשמו ${plan.cashRecent.length} הוצאות מזומן/עו״ש, דולגו ${plan.duplicates.length} כפילויות.`;
+  pendingCashew = null;
+  document.getElementById('cashewPreview').hidden = true;
+  document.getElementById('cashewActions').hidden = true;
+  save(); render();
+});
+document.getElementById('badgeToggle').addEventListener('change', e => {
+  state.settings.badgeEnabled = e.target.checked ? 1 : 0;
+  save(); render();
+});
+
 resetSimForm();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(() => {});
 render();
