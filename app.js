@@ -75,6 +75,28 @@ function renderSimulator() {
     row('מרווח מהמסגרת', base.headroom, sim.headroom, delta.headroom) +
     row('בטוח להוציא היום', base.safeDaily, sim.safeDaily, delta.safeDaily) +
     row('נקודה נמוכה בתחזית', base.minBalance, sim.minBalance, delta.minBalance);
+  const verdictEl = document.getElementById('simVerdict');
+  if (result.verdict) {
+    verdictEl.hidden = false;
+    verdictEl.className = 'sim-verdict ' + result.verdict.level;
+    verdictEl.textContent = result.verdict.level === 'yes'
+      ? `✓ ${result.verdict.label} — נשאר מרווח של ${fmt(result.verdict.headroom)} מהמסגרת`
+      : result.verdict.level === 'tight'
+        ? `⚠️ ${result.verdict.label} — המרווח מהמסגרת יורד ל־${fmt(result.verdict.headroom)}, מתחת למרווח הביטחון`
+        : `✕ ${result.verdict.label} — חריגה של ${fmt(-result.verdict.headroom)} מהמסגרת`;
+  } else verdictEl.hidden = true;
+  const gi = result.goalImpact;
+  const goalEl = document.getElementById('simGoalImpact');
+  if (gi && gi.total > 0) {
+    goalEl.hidden = false;
+    goalEl.textContent = gi.delayMonths == null
+      ? `🏠 השפעה על יעד הדירה: ${fmt(gi.total)} פחות לחיסכון (הגדר חיסכון חודשי כדי לראות כמה חודשים זה דוחה).`
+      : gi.delayMonths < 0.1
+        ? '🏠 השפעה על יעד הדירה: זניחה, פחות מחודש דחייה.'
+        : `🏠 השפעה על יעד הדירה: דוחה את היעד בכ־${gi.delayMonths} חודשים` +
+          (gi.monthsBefore != null && gi.monthsAfter != null
+            ? ` (מ־${gi.monthsBefore} ל־${gi.monthsAfter} חודשים בקצב הנוכחי).` : '.');
+  } else goalEl.hidden = true;
   const warning = document.getElementById('simWarning');
   if (result.activeCount === 0) {
     warning.hidden = true;
@@ -98,9 +120,10 @@ function renderSimulator() {
       <input class="sim-toggle" type="checkbox" data-sim-toggle="${esc(item.id)}" ${item.enabled === false ? '' : 'checked'} aria-label="הפעל או כבה סימולציה">
       <span class="sim-main">
         <span>${esc(item.title || 'הוצאה')} · <b>${fmt(item.amount)}</b></span>
-        <span class="sim-meta">${dateFmt(item.date)} · ${item.recurrence === 'monthly' ? 'חודשית חוזרת' : 'חד־פעמית'} · ${item.method === 'card' ? 'כרטיס אשראי' : 'מזומן / עו״ש'}${item.enabled === false ? ' · כבויה' : ''}</span>
+        <span class="sim-meta">${dateFmt(item.date)} · ${item.recurrence === 'monthly' ? 'חודשית חוזרת' : 'חד־פעמית'} · ${item.method === 'card' ? 'כרטיס אשראי' : 'מזומן / עו״ש'}${item.method === 'card' && +item.installments > 1 ? ` · ב־${item.installments} תשלומים של ${fmt(item.amount / item.installments)}` : ''}${item.enabled === false ? ' · כבויה' : ''}</span>
         <span class="sim-actions">
           <button class="small-btn" data-sim-act="edit" data-sim-id="${esc(item.id)}">ערוך</button>
+          <button class="small-btn" data-sim-act="postpone" data-sim-id="${esc(item.id)}">דחה בחודש ⏭</button>
           <button class="small-btn make-real" data-sim-act="real" data-sim-id="${esc(item.id)}">הפוך לאמיתית</button>
           <button class="small-btn danger" data-sim-act="del" data-sim-id="${esc(item.id)}">מחק</button>
         </span>
@@ -177,9 +200,20 @@ document.getElementById('importFile').addEventListener('change', async e => {
   save(); render();
 });
 const simDateInput = document.getElementById('simDate');
+function syncInstallmentsField() {
+  const enabled = document.getElementById('simMethod').value === 'card' &&
+    document.getElementById('simRecurrence').value === 'once';
+  const select = document.getElementById('simInstallments');
+  select.disabled = !enabled;
+  if (!enabled) select.value = '1';
+  document.getElementById('simInstallmentsField').classList.toggle('disabled', !enabled);
+}
+document.getElementById('simMethod').addEventListener('change', syncInstallmentsField);
+document.getElementById('simRecurrence').addEventListener('change', syncInstallmentsField);
 function resetSimForm() {
   editingSimId = null;
   document.getElementById('simForm').reset();
+  syncInstallmentsField();
   simDateInput.value = new Date().toISOString().slice(0, 10);
   document.getElementById('simSubmit').textContent = 'הוסף לסימולציה';
   document.getElementById('simCancelEdit').hidden = true;
@@ -193,6 +227,7 @@ document.getElementById('simForm').addEventListener('submit', e => {
     date: simDateInput.value || new Date().toISOString().slice(0, 10),
     recurrence: document.getElementById('simRecurrence').value,
     method: document.getElementById('simMethod').value,
+    installments: Math.min(12, Math.max(1, +document.getElementById('simInstallments').value || 1)),
     enabled: true
   };
   if (item.amount <= 0) return;
@@ -221,6 +256,11 @@ document.getElementById('simList').addEventListener('click', e => {
     sims = sims.filter(x => x.id !== id);
     if (editingSimId === id) resetSimForm();
     saveSims(); render();
+  } else if (act === 'postpone') {
+    const d = HowMuchLeftCalc.addMonths(item.date ? new Date(item.date + 'T00:00:00') : new Date(), 1);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    sims = sims.map(x => x.id === id ? { ...x, date: iso } : x);
+    saveSims(); render();
   } else if (act === 'edit') {
     editingSimId = id;
     document.getElementById('simTitle').value = item.title || '';
@@ -228,13 +268,17 @@ document.getElementById('simList').addEventListener('click', e => {
     simDateInput.value = String(item.date || '').slice(0, 10);
     document.getElementById('simRecurrence').value = item.recurrence || 'once';
     document.getElementById('simMethod').value = item.method || 'card';
+    document.getElementById('simInstallments').value = String(item.installments || 1);
+    syncInstallmentsField();
     document.getElementById('simSubmit').textContent = 'שמור שינוי';
     document.getElementById('simCancelEdit').hidden = false;
     document.getElementById('simTitle').focus();
   } else if (act === 'real') {
     const monthlyNote = item.recurrence === 'monthly'
       ? ' זו הוצאה חודשית חוזרת — תירשם הוצאה אמיתית אחת של הסכום הזה.'
-      : '';
+      : +item.installments > 1
+        ? ` ההוצאה ב־${item.installments} תשלומים — תירשם הוצאה אמיתית אחת של הסכום המלא.`
+        : '';
     if (!confirm(`להפוך את ״${item.title}״ (${fmt(item.amount)}) להוצאה אמיתית? היא תירשם בהוצאות ותוסר מהסימולטור.${monthlyNote}`)) return;
     state.expenses.push({
       id: Date.now(), amount: +item.amount || 0, title: item.title || 'הוצאה',
