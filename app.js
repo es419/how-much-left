@@ -4,13 +4,17 @@ const defaults = {
   settings: {
     balance: 1000, salary: 3200, salaryDay: 9, cardCharge: 1800, cardDay: 10,
     savingsOrder: 800, savingsDay: 10, fixedMonthly: 300, fixedDay: 1,
-    creditFrame: 3000, safetyBuffer: 300, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
+    creditFrame: 3000, cardFrame: 4000, safetyBuffer: 300, goalTarget: 15000, goalSaved: 4000, monthlySaving: 800
   },
   expenses: [], theme: 'light'
 };
 let state = load();
 function load() {
-  try { return { ...structuredClone(defaults), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEY) || '{}');
+    return { ...structuredClone(defaults), ...parsed,
+      settings: { ...structuredClone(defaults.settings), ...(parsed.settings || {}) } };
+  }
   catch { return structuredClone(defaults); }
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -37,7 +41,7 @@ const fields = [
   ['cardCharge','חיוב כרטיס צפוי ₪'],['cardDay','יום חיוב'],
   ['savingsOrder','הוראת חיסכון ₪'],['savingsDay','יום חיסכון'],
   ['fixedMonthly','הוצאות קבועות חודשיות ₪'],['fixedDay','יום קבועות'],
-  ['creditFrame','מסגרת אשראי ₪'],['safetyBuffer','מרווח ביטחון ₪'],
+  ['creditFrame','מסגרת עו״ש (מינוס) ₪'],['cardFrame','מסגרת כרטיס ₪'],['safetyBuffer','מרווח ביטחון ₪'],
   ['goalTarget','יעד מעבר דירה ₪'],['goalSaved','נחסך עד כה ₪'],['monthlySaving','חיסכון חודשי ₪']
 ];
 
@@ -61,6 +65,25 @@ function renderChart(points, svgId, overlayPoints, frameLimit) {
     ${frameLimit != null ? `<line x1="8" x2="332" y1="${y(frameLimit)}" y2="${y(frameLimit)}" stroke="var(--error)" stroke-width="1.5" stroke-dasharray="5 4"/>` : ''}
     ${overlayPoints ? `<polyline points="${line(overlayPoints)}" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
     <polyline points="${line(points)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+}
+function cyclesHtml(cycles, title) {
+  if (!cycles || !cycles.length) return '';
+  const rows = cycles.map(c => {
+    const label = c.index === 0 ? `מחזור נוכחי · חיוב ${dateFmt(c.chargeDate)}`
+      : c.index === 1 ? `מחזור הבא · חיוב ${dateFmt(c.chargeDate)} (מתחיל מאפס אחרי ה־${state.settings.cardDay || 10})`
+      : `חיוב ${dateFmt(c.chargeDate)}`;
+    const pct = c.utilization == null ? '' : ` · ${c.utilization}% מהמסגרת`;
+    const detail = c.frame > 0
+      ? `${fmt(c.total)} מתוך ${fmt(c.frame)}${pct} · ${c.overFrame ? `חריגה של ${fmt(-c.remaining)}` : `נשאר ${fmt(c.remaining)}`}`
+      : fmt(c.total);
+    const simNote = c.simAmount > 0 ? ` <span class="muted">(כולל ${fmt(c.simAmount)} מהסימולציה)</span>` : '';
+    const width = c.utilization == null ? 0 : Math.min(100, Math.max(0, c.utilization));
+    return `<div class="cycle${c.overFrame ? ' over' : ''}">
+      <div class="cycle-head"><span>${label}</span><b>${detail}</b></div>
+      <div class="cycle-bar"><i style="width:${width}%"></i></div>${simNote}
+    </div>`;
+  }).join('');
+  return `<div class="cycles"><h3>${title}</h3>${rows}</div>`;
 }
 function renderSimulator() {
   const result = HowMuchLeftCalc.simulate(state.settings, state.expenses, sims, new Date(), 45);
@@ -112,6 +135,9 @@ function renderSimulator() {
     warning.textContent = `✓ נשארים בתוך המסגרת גם עם הסימולציה. מרווח מהמסגרת: ${fmt(sim.headroom)}.`;
   }
   renderChart(sim.points, 'simChart', base.points, -(+state.settings.creditFrame || 0));
+  document.getElementById('simCardCycles').innerHTML =
+    cyclesHtml(sim.cardCycles, 'ניצול מסגרת כרטיס לפי מחזור') +
+    `<p class="muted">המסגרת מתאפסת אחרי החיוב ב־${state.settings.cardDay || 10} לחודש: קנייה בכרטיס אחרי ה־${state.settings.cardDay || 10} נכנסת למחזור הבא ולא מעמיסה על הנוכחי. בתשלומים, כל תשלום מופיע במחזור שלו.</p>`;
   document.getElementById('simNote').textContent = result.activeCount === 0
     ? 'עדיין אין הוצאות פעילות בסימולציה — הוסף אחת למעלה ותראה מיד את ההשפעה על 45 הימים הקרובים.'
     : `תחזית 45 ימים עם ${result.activeCount} הוצאות פעילות בסימולציה. הנתונים האמיתיים לא השתנו.`;
@@ -143,6 +169,8 @@ function render() {
   document.getElementById('headroom').textContent = fmt(r.headroom);
   document.getElementById('daysToCard').textContent = r.daysToCard;
   document.getElementById('minNote').textContent = `נקודה נמוכה בתחזית: ${fmt(r.minBalance)} ב־${dateFmt(r.minDate)}`;
+  document.getElementById('cardCycleHome').innerHTML =
+    cyclesHtml(r.cardCycles, 'ניצול מסגרת כרטיס לפי מחזור');
   renderChart(r.points);
   document.getElementById('events').innerHTML = r.events.slice(0, 6).map(e =>
     `<li><span>${e.label} · ${dateFmt(e.date)}</span><b>${e.amount > 0 ? '+' : ''}${fmt(e.amount)}</b></li>`).join('') || '<li>אין אירועים</li>';
@@ -196,7 +224,9 @@ document.getElementById('exportBtn').addEventListener('click', () => {
 });
 document.getElementById('importFile').addEventListener('change', async e => {
   const file = e.target.files[0]; if (!file) return;
-  state = { ...structuredClone(defaults), ...JSON.parse(await file.text()) };
+  const imported = JSON.parse(await file.text());
+  state = { ...structuredClone(defaults), ...imported,
+    settings: { ...structuredClone(defaults.settings), ...(imported.settings || {}) } };
   save(); render();
 });
 const simDateInput = document.getElementById('simDate');
