@@ -324,5 +324,5 @@ document.getElementById('simClear').addEventListener('click', () => {
   sims = []; resetSimForm(); saveSims(); render();
 });
 resetSimForm();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(() => {});
 render();
