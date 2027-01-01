@@ -205,7 +205,6 @@ function renderSimulator() {
     </li>`).join('') || '<li>עדיין אין הוצאות בסימולציה</li>';
   document.getElementById('simClear').disabled = sims.length === 0;
 }
-let quickMethod = 'card';
 function renderWeekly() {
   const w = HowMuchLeftCalc.weeklySummary(state.settings, state.expenses, new Date());
   const maxDay = Math.max(w.dailyBudget, ...w.days.map(d => d.spent), 1);
@@ -485,32 +484,6 @@ document.getElementById('cashewConfirm').addEventListener('click', () => {
   document.getElementById('cashewPreview').hidden = true;
   document.getElementById('cashewActions').hidden = true;
   save(); render();
-});
-document.querySelectorAll('[data-quick-method]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    quickMethod = btn.dataset.quickMethod;
-    document.querySelectorAll('[data-quick-method]').forEach(b => b.classList.toggle('active', b === btn));
-  });
-});
-document.getElementById('quickForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const amount = +document.getElementById('quickAmount').value || 0;
-  if (amount <= 0) return;
-  const title = document.getElementById('quickTitle').value.trim() || 'קנייה';
-  if (quickMethod === 'card') {
-    state.settings.cardCharge = Math.round(((+state.settings.cardCharge || 0) + amount) * 100) / 100;
-  }
-  state.expenses.push({
-    id: Date.now(), amount, title, category: 'אחר',
-    method: quickMethod, date: new Date().toISOString(), source: 'quick'
-  });
-  e.target.reset(); save(); render();
-  const r = HowMuchLeftCalc.forecast(state.settings, state.expenses, new Date(), 35);
-  const status = document.getElementById('quickStatus');
-  status.textContent = quickMethod === 'card'
-    ? `✓ נרשם: ${title} ${fmt(amount)} בכרטיס. החיוב הצפוי עלה ל־${fmt(state.settings.cardCharge)}, אחרי החיוב יישאר ${fmt(r.afterCardBalance)}.`
-    : `✓ נרשם: ${title} ${fmt(amount)} במזומן/עו״ש. בטוח להוציא היום עכשיו ${fmt(r.safeDaily)}.`;
-  status.classList.remove('pop'); void status.offsetWidth; status.classList.add('pop');
 });
 document.getElementById('reminderDismiss').addEventListener('click', () => {
   const rem = HowMuchLeftCalc.reminderFor(state.settings, null, new Date());
